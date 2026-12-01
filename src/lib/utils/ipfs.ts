@@ -41,3 +41,23 @@ export function resolveIpfsUrl<T extends string | null | undefined>(url: T): T {
 	}
 	return (IPFS_GATEWAY + parsed.pathname.slice('/ipfs/'.length) + parsed.search + parsed.hash) as T;
 }
+
+/** Gateways tried, in order, after IPFS_GATEWAY when an IPFS image fails to load. */
+export const IPFS_FALLBACK_GATEWAYS: readonly string[] = [
+	'https://gw.ipfs-lens.dev/ipfs/',
+	'https://gateway.pinata.cloud/ipfs/'
+];
+
+const GATEWAY_CHAIN: readonly string[] = [IPFS_GATEWAY, ...IPFS_FALLBACK_GATEWAYS];
+
+/**
+ * Move a URL on a known IPFS gateway to the next gateway in the chain, keeping
+ * the path, query and fragment. Returns null on the last gateway or for any
+ * URL that does not start with a gateway in the chain.
+ */
+export function nextIpfsGatewayUrl(url: string): string | null {
+	if (!url) return null;
+	const index = GATEWAY_CHAIN.findIndex((gateway) => url.startsWith(gateway));
+	if (index === -1 || index === GATEWAY_CHAIN.length - 1) return null;
+	return GATEWAY_CHAIN[index + 1] + url.slice(GATEWAY_CHAIN[index].length);
+}

@@ -8,6 +8,14 @@
 	import { navigating } from '$app/stores';
 	import { isLoading } from '../stores/loading';
 	import GlobalLoadingSpinner from '$lib/component/ui/GlobalLoadingSpinner.svelte';
+	import { handleIpfsImageError } from '$lib/utils/ipfsImageFallback';
+
+	// Image error events do not bubble, so listen in the capture phase to retry
+	// failed IPFS images on the next gateway before a component's own onerror runs.
+	onMount(() => {
+		document.addEventListener('error', handleIpfsImageError, { capture: true });
+		return () => document.removeEventListener('error', handleIpfsImageError, { capture: true });
+	});
 
 	// Show loading spinner when navigating between pages
 	$: {

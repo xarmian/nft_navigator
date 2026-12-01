@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { IPFS_GATEWAY, resolveIpfsUrl } from './ipfs.ts';
+// @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
+import { IPFS_FALLBACK_GATEWAYS, nextIpfsGatewayUrl } from './ipfs.ts';
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 
@@ -86,3 +88,30 @@ test('relative path is unchanged', () => assert.equal(resolveIpfsUrl('/blank.png
 test('empty string passes through', () => assert.equal(resolveIpfsUrl(''), ''));
 test('null passes through', () => assert.equal(resolveIpfsUrl(null), null));
 test('undefined passes through', () => assert.equal(resolveIpfsUrl(undefined), undefined));
+
+const FILEBASE = 'https://ipfs.filebase.io/ipfs/';
+const IPFS_LENS = 'https://gw.ipfs-lens.dev/ipfs/';
+const PINATA = 'https://gateway.pinata.cloud/ipfs/';
+
+test('fallback gateways are ipfs-lens then pinata', () =>
+	assert.deepEqual([...IPFS_FALLBACK_GATEWAYS], [IPFS_LENS, PINATA]));
+test('filebase falls back to ipfs-lens', () =>
+	assert.equal(nextIpfsGatewayUrl(`${FILEBASE}${CID}`), `${IPFS_LENS}${CID}`));
+test('ipfs-lens falls back to pinata', () =>
+	assert.equal(nextIpfsGatewayUrl(`${IPFS_LENS}${CID}`), `${PINATA}${CID}`));
+test('pinata is the last gateway', () => assert.equal(nextIpfsGatewayUrl(`${PINATA}${CID}`), null));
+test('fallback keeps path, query and fragment', () =>
+	assert.equal(
+		nextIpfsGatewayUrl(`${FILEBASE}${CID}/meta/1.png?w=200#arc3`),
+		`${IPFS_LENS}${CID}/meta/1.png?w=200#arc3`
+	));
+test('fallback ignores an unrelated https URL', () =>
+	assert.equal(nextIpfsGatewayUrl('https://example.com/a.png'), null));
+test('fallback ignores an empty string', () => assert.equal(nextIpfsGatewayUrl(''), null));
+test('fallback ignores a highforge CDN URL wrapping a gateway URL', () =>
+	assert.equal(
+		nextIpfsGatewayUrl(
+			`https://prod.cdn.highforge.io/i/${encodeURIComponent(`${FILEBASE}${CID}`)}?w=240`
+		),
+		null
+	));
