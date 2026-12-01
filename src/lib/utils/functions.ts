@@ -1,6 +1,7 @@
 import type { Token } from "$lib/data/types";
 import algosdk from 'algosdk';
 import { zeroAddress } from '$lib/data/constants';
+import { resolveIpfsUrl } from './ipfs';
 
 export function handleScroll(element: HTMLElement) {
     const update = () => {
@@ -19,16 +20,14 @@ export function handleScroll(element: HTMLElement) {
 }
 
 export function getImageUrl(rawUrl: string, width?: number) {
-    if (!width) return rawUrl;
-    
-    if (rawUrl && rawUrl.includes('prod.cdn.highforge.io')) {
-        return `https://prod.cdn.highforge.io/i/${encodeURIComponent(rawUrl)}?w=${width}`;
-    }
-    else if (rawUrl && rawUrl.includes('ipfs://')) {
-        return rawUrl.replace('ipfs://', 'https://ipfs.io/ipfs/');
+    const url = resolveIpfsUrl(rawUrl);
+    if (!width) return url;
+
+    if (url && url.includes('prod.cdn.highforge.io')) {
+        return `https://prod.cdn.highforge.io/i/${encodeURIComponent(url)}?w=${width}`;
     }
     else {
-        return rawUrl;
+        return url;
     }
 }
 
@@ -36,11 +35,8 @@ export function getTokenImageUrl(token: Token, width?: number) {
     if (width && token && token.metadataURI && token.metadataURI.includes('prod.cdn.highforge.io')) {
         return `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=${width}`;
     }
-    else if (token.metadata?.image && token.metadata.image.includes('ipfs://')) {
-        return token.metadata?.image.replace('ipfs://', 'https://ipfs.io/ipfs/');
-    }
     else {
-        return token.metadata?.image;
+        return resolveIpfsUrl(token.metadata?.image);
     }
 }
 
