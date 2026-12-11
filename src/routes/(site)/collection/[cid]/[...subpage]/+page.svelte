@@ -15,6 +15,8 @@
     import { invalidateAll } from '$app/navigation';
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
     import type { SearchStatus } from '$lib/utils/tokenSearch';
+    import { parseTokenNumberQuery, mergeTokenIdMatch, pinTokenFirst } from '$lib/utils/tokenNumberSearch';
+    import { rankingViewTokens } from '$lib/utils/rankingList';
 
     export let data: PageData;
     $: contractId = data.contractId;
@@ -28,6 +30,11 @@
     $: collection = data.collection as Collection;
     $: listings = data.listings as Listing[];
     let filteredTokens = [] as Token[];
+    // The full ranked collection; only loadAllTokensForRanking writes it, so searches,
+    // clears and Load more on other tabs (which replace the shared token cache) cannot shrink it
+    let rankingTokens: Token[] = [];
+    // Token id the current search matched by number; the Tokens tab shows it first
+    let pinnedTokenId: string | null = null;
     let displayCount = 10;
     $: filters = data.filters;
     let searchText = '';
@@ -171,6 +178,7 @@
             searchGate.begin();
             tokenCache.setTokens(id, data.tokens);
             tokensNextToken = data.initialNextToken;
+            pinnedTokenId = null;
             searchStatus = 'idle';
             displayCount = 10;
             return;
@@ -179,25 +187,39 @@
         const ticket = searchGate.begin();
         searchStatus = 'loading';
         const metadataProperties = createMetadataFilters(filters);
+        const propertyFilter = Object.keys(metadataProperties).length > 0 ? metadataProperties : undefined;
+        // A query such as "2", "#2" or "DORKS #2" also looks up that token id
+        const tokenNumber = parseTokenNumberQuery(searchText);
 
         try {
-            const response = await getTokensWithPagination({
-                contractId: id,
-                fetch,
-                limit: 50,
-                metadataSearch: searchText || undefined,
-                metadataProperties: Object.keys(metadataProperties).length > 0 ? metadataProperties : undefined,
-                throwOnError: true
-            });
+            const [response, idResponse] = await Promise.all([
+                getTokensWithPagination({
+                    contractId: id,
+                    fetch,
+                    limit: 50,
+                    metadataSearch: searchText || undefined,
+                    metadataProperties: propertyFilter,
+                    throwOnError: true
+                }),
+                tokenNumber === null
+                    ? Promise.resolve(null)
+                    : getTokensWithPagination({
+                        contractId: id,
+                        tokenId: String(tokenNumber),
+                        fetch,
+                        limit: 1,
+                        metadataProperties: propertyFilter,
+                        throwOnError: true
+                    })
+            ]);
             if (!searchGate.isLatest(ticket)) return;
-            if (currentView === 'ranking' && tabDataLoaded.ranking) {
-                // Ranking now holds the full collection and filters it locally; keep that cache.
-                // Forget the key so the search runs again when another tab is shown.
-                lastKey = '';
-                searchStatus = 'idle';
-                return;
-            }
-            tokenCache.setTokens(id, response.tokens);
+            // The shared cache is the paged search list; Ranking renders its own full list
+            const merged = mergeTokenIdMatch(idResponse?.tokens ?? [], response.tokens, tokenNumber);
+            tokenCache.setTokens(id, merged);
+            pinnedTokenId = merged.length > 0 && tokenNumber !== null && String(merged[0].tokenId) === String(tokenNumber)
+                ? String(tokenNumber)
+                : null;
+            // Load more continues from the metadata text results
             tokensNextToken = response.nextToken;
             searchStatus = 'loaded';
             displayCount = 10;
@@ -276,6 +298,15 @@
                 loadForSaleData();
             }
         
+        } else if (currentView === 'ranking' && tabDataLoaded.ranking) {
+            // Ranking renders the full collection it loaded, filtered locally
+            tokensToDisplay = rankingViewTokens({
+                rankingLoaded: true,
+                rankingTokens,
+                sharedTokens: cached?.tokens ?? [],
+                searchText,
+                filters
+            });
         } else if (cached) { // Handle other views that rely on the token cache
             
             if (currentView === 'mine' && wallet) {
@@ -311,37 +342,13 @@
                     cached.tokens = data.tokens;
                 }
             } else if (currentView === 'ranking') {
-                // For ranking, we need all tokens to calculate proper ranks
+                // Until the full collection has loaded, Ranking shows the shared list
                 if (cached.tokens && cached.tokens.length > 0) {
                     // Convert TokenWithVisibility back to Token for display
-                    let allTokens = cached.tokens.map(t => ({
+                    tokensToDisplay = cached.tokens.map(t => ({
                         ...t,
                         visible: undefined // Remove the visible property
                     }));
-                    
-                    // Apply local filtering if we have all tokens loaded
-                    if (tabDataLoaded.ranking && (searchText !== '' || Object.values(filters).some(v => v !== ''))) {
-                        allTokens = allTokens.filter(token => {
-                            // Search filter
-                            const searchMatch = !searchText || 
-                                token.metadata?.name?.toLowerCase().includes(searchText.toLowerCase()) ||
-                                token.traits?.some(trait => trait.toLowerCase().includes(searchText.toLowerCase())) ||
-                                token.tokenId.toString().includes(searchText.toLowerCase()) ||
-                                token.owner?.toLowerCase().includes(searchText.toLowerCase()) ||
-                                token.ownerNFD?.toLowerCase().includes(searchText.toLowerCase()) ||
-                                (token.contractId === 797609 && token.metadata?.envoiName?.toLowerCase().includes(searchText.toLowerCase()));
-                            
-                            // Trait filters
-                            const filterMatch = Object.entries(filters).every(([key, value]) => {
-                                if (value === '') return true;
-                                return token.metadata?.properties?.[key] === value;
-                            });
-                            
-                            return searchMatch && filterMatch;
-                        });
-                    }
-                    
-                    tokensToDisplay = allTokens;
                 } else if (!queryActive && data.tokens && data.tokens.length > 0) {
                     tokensToDisplay = data.tokens;
                     cached.tokens = data.tokens;
@@ -362,8 +369,9 @@
             tokensToDisplay = [];
         }
             
-        // Apply sorting and assign final result to filteredTokens
-        filteredTokens = sortTokens(tokensToDisplay);
+        // Apply sorting and assign final result to filteredTokens; a token found by its number stays first
+        const sorted = sortTokens(tokensToDisplay);
+        filteredTokens = currentView === 'tokens' && queryActive ? pinTokenFirst(sorted, pinnedTokenId) : sorted;
     }
 
     // Separate reactive declaration for background ranking calculation
@@ -859,10 +867,6 @@
                 
                 allTokens.push(...response.tokens);
                 currentNextToken = response.nextToken;
-                
-                // Add tokens to cache as we load them
-                tokenCache.addTokens(contractId.toString(), response.tokens);
-                
             } while (currentNextToken);
             
             // Now calculate rankings for all tokens
@@ -879,9 +883,6 @@
                         if (collectionData?.traitCount) {
                             // Calculate rarity scores and ranks
                             calculateTokenRanks(allTokens, collectionData.traitCount);
-                            
-                            // Update the cache with ranked tokens
-                            tokenCache.setTokens(contractId.toString(), allTokens);
                         }
                     } catch (error) {
                         console.error('Error calculating token ranks:', error);
@@ -889,6 +890,8 @@
                 }
             }
             
+            // Ranking keeps its own copy; the shared token cache stays the paged/search list
+            rankingTokens = allTokens;
             // Mark ranking as loaded
             tabDataLoaded.ranking = true;
             
