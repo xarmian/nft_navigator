@@ -145,6 +145,8 @@
     let searchStatus: SearchStatus = 'idle';
     let lastKey = queryKey('', {});
     const searchGate = createLatestGate();
+    // Changes on every new search (including a cleared one), so older page loads can tell they are stale
+    let searchGeneration = 0;
     $: searchLoading = searchStatus === 'loading';
     $: queryActive = isActiveQuery(searchText, filters);
 
@@ -162,6 +164,7 @@
     async function runSearch() {
         if (!contractId) return;
         const id = contractId.toString();
+        searchGeneration += 1;
 
         if (!isActiveQuery(searchText, filters)) {
             // Invalidate any search still in flight
@@ -201,6 +204,12 @@
         } catch (error) {
             if (!searchGate.isLatest(ticket)) return;
             console.error('Error loading filtered tokens:', error);
+            if (currentView === 'ranking' && tabDataLoaded.ranking) {
+                // Ranking filters locally; run the search again when another tab is shown.
+                lastKey = '';
+                searchStatus = 'idle';
+                return;
+            }
             searchStatus = 'error';
         }
     }
@@ -615,7 +624,7 @@
         if (loading || !contractId || nextToken === null) return;
         
         loading = true;
-        const startKey = lastKey;
+        const startGeneration = searchGeneration;
         try {
             // Load more tokens based on the current tab
             if (currentView === 'tokens' || currentView === 'burned' || currentView === 'mine' || currentView === 'ranking') {
@@ -648,7 +657,7 @@
                 const response = await getTokensWithPagination(params);
 
                 // The query changed while this page was loading; the new search owns the cache and cursor
-                if (startKey !== lastKey) return;
+                if (startGeneration !== searchGeneration) return;
                 
                 if (response.tokens.length > 0) {
                     // Add tokens to the cache
@@ -700,7 +709,7 @@
         } catch (error) {
             console.error('Error loading more tokens:', error);
             // The query changed while this page was loading; the new search owns the cursor
-            if (startKey !== lastKey) return;
+            if (startGeneration !== searchGeneration) return;
             if (currentView === 'forsale') {
                 listingsNextToken = null;
             } else {
