@@ -55,6 +55,8 @@ export interface getTokensParams {
     tokenId?: string | undefined;
     tokenIds?: string | undefined;  // comma-separated list of contractId_tokenId
     invalidate?: boolean | undefined;
+    // When true, a failed owner/contract query rethrows instead of returning the cached tokens.
+    throwOnError?: boolean | undefined;
 }
 
 interface getCollectionsParams {
@@ -173,6 +175,9 @@ export const getTokens = async (params: getTokensParams): Promise<Token[]> => {
     
     try {
         const response = await params.fetch(url);
+        if (params.throwOnError && !response.ok) {
+            throw new Error(`Token request failed with status ${response.status}`);
+        }
         const data: ITokenResponse = await response.json();
         const newTokens = await processTokenResponse(data, params);
         // Combine cached and newly fetched tokens, removing duplicates
@@ -186,6 +191,9 @@ export const getTokens = async (params: getTokensParams): Promise<Token[]> => {
         return combinedTokens;
     } catch (err) {
         console.error('Error fetching tokens:', err);
+        if (params.throwOnError) {
+            throw err instanceof Error ? err : new Error(String(err));
+        }
         return cachedTokens; // Return cached tokens if fetch fails
     }
 }

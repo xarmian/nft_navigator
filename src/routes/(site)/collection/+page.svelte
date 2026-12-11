@@ -9,6 +9,8 @@
     import { selectedWallet } from "avm-wallet-svelte";
     import { getTokens } from "$lib/utils/indexer";
     import { requestWalletPicker } from "../../../stores/walletPicker";
+    import { mineTabView, createWalletRequestGuard } from "$lib/utils/walletCollections";
+    import type { WalletQueryStatus } from "$lib/utils/walletCollections";
     
     export let data: PageData;
     let collections: Collection[] = data.collections;
@@ -21,21 +23,50 @@
     let isLoading = false;
     let wallet: any = null;
     let userCollections: Collection[] = [];
+    let userCollectionsStatus: WalletQueryStatus = 'idle';
+    const walletRequests = createWalletRequestGuard();
+
+    // Load the collections the given wallet holds tokens in; a response for an older
+    // request or a wallet that is no longer selected is ignored
+    async function loadUserCollections(address: string) {
+        const ticket = walletRequests.begin(address);
+        userCollections = [];
+        userCollectionsStatus = 'loading';
+        try {
+            const userTokens = await getTokens({ owner: address, fetch, throwOnError: true });
+            if (!walletRequests.accepts(ticket, wallet?.address ?? null)) return;
+            userCollections = collections.filter((collection) => {
+                return userTokens.some((token) => token.contractId == collection.contractId);
+            });
+            userCollectionsStatus = 'loaded';
+        } catch (error) {
+            if (!walletRequests.accepts(ticket, wallet?.address ?? null)) return;
+            console.error('Error loading wallet collections:', error);
+            userCollectionsStatus = 'error';
+        }
+    }
+
+    function retryUserCollections() {
+        if (wallet?.address) loadUserCollections(wallet.address);
+    }
 
     // Subscribe to wallet changes
     selectedWallet.subscribe((value) => {
+        const previousAddress = wallet?.address ?? null;
         wallet = value;
-        if (wallet) {
-            getTokens({ owner: wallet.address, fetch }).then((userTokens) => {
-                userCollections = collections.filter((collection) => {
-                    return userTokens.some((token) => token.contractId == collection.contractId);
-                });
-                if (activeTab === 'mine') {
-                    filterCollections = userCollections;
-                }
-            });
+        if (wallet?.address) {
+            if (wallet.address !== previousAddress || userCollectionsStatus === 'idle') {
+                loadUserCollections(wallet.address);
+            }
+        } else {
+            // Disconnected: drop any request still in flight
+            walletRequests.begin(null);
+            userCollections = [];
+            userCollectionsStatus = 'idle';
         }
     });
+
+    $: mineView = mineTabView({ hasWallet: !!wallet, status: userCollectionsStatus, count: userCollections.length });
 
     onMount(async () => {
         isMounted = true;
@@ -195,7 +226,7 @@
         </div>
 
         <!-- Empty State -->
-        {#if isMounted && filterCollections.length == 0 && activeTab === 'mine' && !wallet}
+        {#if isMounted && activeTab === 'mine' && mineView === 'connect'}
             <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
                 <h2 class="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-4">Connect a wallet or watch an address to see your collections.</h2>
                 <button
@@ -206,7 +237,22 @@
                     Connect wallet
                 </button>
             </div>
-        {:else if isMounted && filterCollections.length == 0 && activeTab === 'mine' && userCollections.length == 0}
+        {:else if isMounted && activeTab === 'mine' && mineView === 'loading'}
+            <div class="flex justify-center items-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm" role="status" aria-label="Loading your collections">
+                <LoadingSpinner />
+            </div>
+        {:else if isMounted && activeTab === 'mine' && mineView === 'error'}
+            <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
+                <div class="text-gray-700 dark:text-gray-300 mb-4">Could not load this wallet's collections.</div>
+                <button
+                    type="button"
+                    class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium"
+                    on:click={retryUserCollections}
+                >
+                    Retry
+                </button>
+            </div>
+        {:else if isMounted && activeTab === 'mine' && mineView === 'empty'}
             <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
                 <div class="text-gray-500 dark:text-gray-400">No collections found for this wallet.</div>
             </div>
