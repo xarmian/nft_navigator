@@ -140,6 +140,8 @@ export interface GetTokensParams {
     fetch?: (input: RequestInfo) => Promise<Response>;
     metadataSearch?: string;
     metadataProperties?: Record<string, string>;
+    // When true, getTokensWithPagination rethrows request failures instead of returning an empty result.
+    throwOnError?: boolean;
 }
 
 export interface GetCollectionsParams {
@@ -1028,6 +1030,9 @@ export async function getTokensWithPagination(params: GetTokensParams): Promise<
     
     try {
         const response = await params.fetch(url);
+        if (params.throwOnError && !response.ok) {
+            throw new Error(`Token request failed with status ${response.status}`);
+        }
         const data: ITokenResponse = await response.json();
         const tokens = await processTokenResponse(data);
         
@@ -1046,6 +1051,9 @@ export async function getTokensWithPagination(params: GetTokensParams): Promise<
         };
     } catch (err) {
         console.error('Error fetching tokens:', err);
+        if (params.throwOnError) {
+            throw err instanceof Error ? err : new Error(String(err));
+        }
         return {
             tokens: [],
             nextToken: null,

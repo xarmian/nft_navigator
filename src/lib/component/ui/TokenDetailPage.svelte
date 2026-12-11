@@ -3,7 +3,8 @@
     import { reformatTokenName } from '$lib/utils/indexer';
     import { hasArcpayResult, pollUntil, sharedTxGate, classifyBuyerOwner, tokenAfterSend } from '$lib/utils/txFlow';
     import { zeroAddress } from '$lib/data/constants';
-    import { selectedWallet } from 'avm-wallet-svelte';
+    import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
+    import { requestWalletPicker } from '../../../stores/walletPicker';
 	import SendTokenModal from './SendTokenModal.svelte';
 	import { getCurrency } from '$lib/utils/currency';
 	import { onDestroy, onMount } from 'svelte';
@@ -33,6 +34,7 @@
     export let listing: Listing | null = null;
     export let showMenuIcon = true;
     export let isModal = false;
+    export let onRequestWallet: () => void = requestWalletPicker;
     //export let quality = 'normal';
 
     let formattedOwner = '';
@@ -517,36 +519,36 @@
 
 </script>
 
-<div class="{isModal ? 'bg-gray-100 dark:bg-gray-900' : 'min-h-screen bg-gray-50 dark:bg-gray-900 py-4 px-4 sm:px-6 lg:px-8'}">
+<div class="{isModal ? 'bg-gray-100 dark:bg-gray-900' : 'min-h-screen bg-gray-50 dark:bg-gray-900 py-2 px-0 sm:py-4 sm:px-6 lg:px-8'}">
     <div class="{isModal ? '' : 'max-w-7xl mx-auto'}">
         <!-- Main Content Card -->
         <div class="{isModal ? '' : 'bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden'}">
             {#if !isModal}
                 <!-- Top Integration Bar -->
-                <div class="w-full bg-gray-50 dark:bg-gray-900/50 p-4 border-b border-gray-200 dark:border-gray-700">
-                    <div class="flex items-center justify-end gap-4">
+                <div class="w-full bg-gray-50 dark:bg-gray-900/50 p-3 sm:p-4 border-b border-gray-200 dark:border-gray-700">
+                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2 sm:gap-4">
                         <LoungeButton contractid={String(token.contractId)} 
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl text-black bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-purple-100/0 hover:after:bg-purple-100/50 after:transition-colors" />
+                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl text-black bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-purple-100/0 hover:after:bg-purple-100/50 after:transition-colors" />
                         
                         <NautilusButton contractid={String(token.contractId)} tokenid={String(token.tokenId)}
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-blue-100/0 hover:after:bg-blue-100/50 after:transition-colors" />
+                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-blue-100/0 hover:after:bg-blue-100/50 after:transition-colors" />
                         
                         <HighforgeButton contractid={String(token.contractId)}
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-orange-100/0 hover:after:bg-orange-100/50 after:transition-colors" />
+                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-orange-100/0 hover:after:bg-orange-100/50 after:transition-colors" />
                         
                         <PixelPursuitButton contractid={String(token.contractId)} tokenid={String(token.tokenId)}
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-green-100/0 hover:after:bg-green-100/50 after:transition-colors" />
+                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-green-100/0 hover:after:bg-green-100/50 after:transition-colors" />
                         
                         {#if collection?.gameData}
                             <NftGamesButton contractid={String(token.contractId)}
-                                buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-red-100/0 hover:after:bg-red-100/50 after:transition-colors" />
+                                buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-red-100/0 hover:after:bg-red-100/50 after:transition-colors" />
                         {/if}
                     </div>
                 </div>
             {/if}
 
             <!-- Main Content Grid -->
-            <div class="grid grid-cols-1 {isModal ? 'lg:grid-cols-5 gap-4 p-6' : 'lg:grid-cols-2 gap-8 p-8'}">
+            <div class="grid grid-cols-1 {isModal ? 'lg:grid-cols-5 gap-4 p-3 sm:p-6' : 'lg:grid-cols-2 gap-6 p-3 sm:p-6 lg:p-8'}">
                 <!-- Left Column - Image -->
                 <div class="relative {isModal ? 'lg:col-span-2' : ''}">
                     <div class="group w-full h-auto rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800/50 transition-transform duration-300 hover:scale-[1.02] transform-gpu" 
@@ -625,7 +627,7 @@
                     </div>
 
                     <!-- Action Buttons -->
-                    {#if showMenuIcon && (isTokenOwner || isTokenApproved || (listing && !listing.sale && !listing.delete && $selectedWallet))}
+                    {#if showMenuIcon && (isTokenOwner || isTokenApproved || (listing && !listing.sale && !listing.delete))}
                         <div class="space-y-4">
                             <!-- Primary Actions Group -->
                             {#if isTokenOwner || isTokenApproved}
@@ -690,7 +692,27 @@
                                 {/if}
 
                                 <!-- Buyer Actions -->
-                                {#if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner}
+                                {#if listing && !listing.sale && !listing.delete && !$selectedWallet}
+                                    <div class="flex flex-col gap-2">
+                                        {#if currency}
+                                            <div class="text-gray-700 dark:text-gray-200">For sale: <span class="font-bold">{(listing.price / Math.pow(10,currency.decimals)).toLocaleString()} {currency?.unitName}</span></div>
+                                        {/if}
+                                        <button type="button" on:click|stopPropagation={onRequestWallet}
+                                                class="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl self-start">
+                                            <i class="fas fa-wallet"></i>
+                                            <span>Connect wallet to buy</span>
+                                        </button>
+                                    </div>
+                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner && $selectedWallet.app === WalletOptions.WATCH}
+                                    <div class="flex flex-col gap-2">
+                                        <div class="text-gray-700 dark:text-gray-200">This is a watch-only address. Connect a wallet that can sign to buy.</div>
+                                        <button type="button" on:click|stopPropagation={onRequestWallet}
+                                                class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md self-start">
+                                            <i class="fas fa-wallet"></i>
+                                            <span>Connect wallet</span>
+                                        </button>
+                                    </div>
+                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner}
                                     <div class="flex gap-2">
                                         <button on:click={listing.source !== 'arcpay' ? buyToken : buyArcpay} disabled={listing.source === 'arcpay' && arcpayBusy}
                                                 class="disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl">
@@ -712,13 +734,13 @@
 
             <!-- Tab Section -->
             <div class="mt-0 mb-6 border-b border-gray-200 dark:border-gray-700">
-                <div class="flex gap-8">
-                    <button class="px-4 py-2 font-medium text-sm {activeTab === 'details' ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'}"
+                <div class="flex gap-2 sm:gap-8 overflow-x-auto">
+                    <button class="px-2 sm:px-4 py-2 font-medium text-sm {activeTab === 'details' ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'}"
                             on:click={() => setActiveTab('details')}>
                         <i class="fas fa-info-circle mr-2"></i>
                         Details & Properties
                     </button>
-                    <button class="px-4 py-2 font-medium text-sm {activeTab === 'transactions' ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'}"
+                    <button class="px-2 sm:px-4 py-2 font-medium text-sm {activeTab === 'transactions' ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'}"
                             on:click={() => setActiveTab('transactions')}>
                         <i class="fas fa-exchange-alt mr-2"></i>
                         Transaction History
@@ -729,29 +751,29 @@
             <!-- Tab Content -->
             {#if activeTab === 'details'}
                 <!-- Details Grid -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-8 p-6 pt-0">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 p-3 pt-0 sm:p-6 sm:pt-0">
                     <!-- Token Details -->
-                    <div class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl shadow-xl p-6 transform transition-all duration-300 hover:shadow-2xl hover:scale-[1.01] border border-gray-100 dark:border-gray-700/50">
+                    <div class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl shadow-xl p-4 sm:p-6 transform transition-all duration-300 hover:shadow-2xl hover:scale-[1.01] border border-gray-100 dark:border-gray-700/50">
                         <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-3">
                             <i class="fas fa-info-circle text-purple-500"></i>
                             Token Details
                         </h2>
                         <div class="space-y-4">
-                            <div class="flex justify-between items-center py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
+                            <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
                                 <span class="text-gray-600 dark:text-gray-400">Token ID</span>
-                                <span class="font-medium text-gray-900 dark:text-white">{token.metadata?.envoiName ?? token.tokenId} {#if collection}/ {collection.totalSupply}{/if}</span>
+                                <span class="font-medium text-gray-900 dark:text-white min-w-0 break-words text-right">{token.metadata?.envoiName ?? token.tokenId} {#if collection}/ {collection.totalSupply}{/if}</span>
                             </div>
                             {#if token.rank}
-                                <div class="flex justify-between items-center py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
+                                <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
                                     <span class="text-gray-600 dark:text-gray-400">Ranking</span>
-                                    <span class="font-medium text-gray-900 dark:text-white">#{token.rank}</span>
+                                    <span class="font-medium text-gray-900 dark:text-white min-w-0 break-words text-right">#{token.rank}</span>
                                 </div>
                             {/if}
-                            <div class="flex justify-between items-center py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
+                            <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
                                 <span class="text-gray-600 dark:text-gray-400">Minted</span>
-                                <a href={`https://explorer.voi.network/explorer/block/${token.mintRound}/transactions`} target="_blank" class="tooltip cursor-pointer">
+                                <a href={`https://explorer.voi.network/explorer/block/${token.mintRound}/transactions`} target="_blank" class="tooltip cursor-pointer min-w-0 break-words text-right">
                                     {#if mintDateTime}
-                                        <div class="flex flex-col space-y-1 w-auto whitespace-nowrap p-2">
+                                        <div class="flex flex-col space-y-1 py-1">
                                             <div class="dark:text-white">{mintDateTime}</div>
                                             <div class="text-xs text-blue-500 dark:text-blue-300">Click to view in explorer</div>
                                         </div>
@@ -761,7 +783,7 @@
                                 </a>
                             </div>
                             {#if token.approved && token.approved !== zeroAddress}
-                                <div class="flex justify-between items-center py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors group">
+                                <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors group">
                                     <div class="flex items-center gap-2">
                                         <span class="text-gray-600 dark:text-gray-400">Approved Spender</span>
                                         <div class="tooltip">
@@ -771,22 +793,22 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <a href="/portfolio/{token.approved}" class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium">
+                                    <a href="/portfolio/{token.approved}" class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium min-w-0 break-words text-right">
                                         {approvedSpender}
                                     </a>
                                 </div>
                             {/if}
                             {#if royaltyPercentage > 0}
-                                <div class="flex justify-between items-center py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
+                                <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
                                     <span class="text-gray-600 dark:text-gray-400">Royalties</span>
-                                    <span class="font-medium text-gray-900 dark:text-white">{royaltyPercentage / 100}%</span>
+                                    <span class="font-medium text-gray-900 dark:text-white min-w-0 break-words text-right">{royaltyPercentage / 100}%</span>
                                 </div>
                             {/if}
                         </div>
                     </div>
 
                     <!-- Properties -->
-                    <div class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl shadow-xl p-6 transform transition-all duration-300 hover:shadow-2xl hover:scale-[1.01] border border-gray-100 dark:border-gray-700/50">
+                    <div class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl shadow-xl p-4 sm:p-6 transform transition-all duration-300 hover:shadow-2xl hover:scale-[1.01] border border-gray-100 dark:border-gray-700/50">
                         <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-3">
                             <i class="fas fa-tags text-purple-500"></i>
                             {#if token.contractId === 797609}
@@ -842,15 +864,15 @@
                                 {/each}
                             </div>
                         {:else}
-                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                            <div class="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-3 gap-4">
                                 {#each tokenProps as prop}
-                                    <div class="p-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-all duration-300 transform hover:scale-[1.02]">
-                                        <div class="text-sm text-gray-500 dark:text-gray-400 mb-1">{prop.trait_type}</div>
+                                    <div class="p-3 sm:p-4 min-w-0 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-all duration-300 transform hover:scale-[1.02]">
+                                        <div class="text-sm text-gray-500 dark:text-gray-400 mb-1 break-words">{prop.trait_type}</div>
                                         {#if prop.value && typeof prop.value === 'string' && prop.value.match(/^https?:\/\//)}
                                             <a href={prop.value} target="_blank" rel="noopener noreferrer" 
-                                               class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium">{prop.value}</a>
+                                               class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium break-words">{prop.value}</a>
                                         {:else}
-                                            <div class="font-medium text-gray-900 dark:text-white">{prop.value}</div>
+                                            <div class="font-medium text-gray-900 dark:text-white break-words">{prop.value}</div>
                                         {/if}
                                     </div>
                                 {/each}

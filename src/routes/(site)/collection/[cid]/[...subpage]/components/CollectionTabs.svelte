@@ -7,6 +7,9 @@
   import CollectionAnalytics from './CollectionAnalytics.svelte';
   import CollectionControls from './CollectionControls.svelte';
   import { inview } from 'svelte-inview';
+  import { selectedWallet } from 'avm-wallet-svelte';
+  import { requestWalletPicker } from '../../../../../../stores/walletPicker';
+  import type { SearchViewState } from '$lib/utils/tokenSearch';
 
   // Props for navigation and content
   export let views: any[];
@@ -30,6 +33,9 @@
   export let rawCollectors: any[];
   export let nextToken: string | null;
   export let tabDataLoaded: Record<string, boolean>;
+  export let searchState: SearchViewState = 'unfiltered';
+  export let onClearSearch: () => void = () => {};
+  export let onRetrySearch: () => void = () => {};
   
   // Mobile grid columns state
   let mobileGridColumns: 1 | 2 = 2;
@@ -290,7 +296,52 @@
           </div>
         {/if}
         
-        {#if filteredTokens.length > 0}
+        {#if currentView === 'mine' && !$selectedWallet}
+          <div class="w-full text-center py-10 px-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm">
+            <p class="text-gray-700 dark:text-gray-300 mb-4">Connect a wallet or watch an address to see your tokens in this collection.</p>
+            <button type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm transition-colors duration-200" on:click|stopPropagation={requestWalletPicker}>
+              Connect wallet
+            </button>
+          </div>
+        {:else if currentView === 'mine' && searchState === 'unfiltered' && filteredTokens.length === 0 && !loading}
+          <div class="w-full text-center py-10 px-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm">
+            <p class="text-gray-500 dark:text-gray-400">This wallet holds no tokens in this collection.</p>
+          </div>
+        {:else if searchState === 'loading' && filteredTokens.length === 0}
+          <div class="w-full flex justify-center items-center py-8">
+            <div class="animate-pulse flex space-x-4">
+              <div class="rounded-full bg-slate-700 h-10 w-10"></div>
+              <div class="flex-1 space-y-6 py-1 max-w-md">
+                <div class="h-2 bg-slate-700 rounded"></div>
+                <div class="space-y-3">
+                  <div class="grid grid-cols-3 gap-4">
+                    <div class="h-2 bg-slate-700 rounded col-span-2"></div>
+                    <div class="h-2 bg-slate-700 rounded col-span-1"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        {:else if searchState === 'empty'}
+          <div class="w-full text-center py-10 px-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm">
+            <p class="text-gray-700 dark:text-gray-300 mb-4">No tokens match this search.</p>
+            <button type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm transition-colors duration-200" on:click={onClearSearch}>
+              Clear search and filters
+            </button>
+          </div>
+        {:else if searchState === 'error'}
+          <div class="w-full text-center py-10 px-4 bg-white dark:bg-gray-800 rounded-lg shadow-sm">
+            <p class="text-gray-700 dark:text-gray-300 mb-4">Search could not be completed. Please try again.</p>
+            <div class="flex flex-wrap justify-center gap-2">
+              <button type="button" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md shadow-sm transition-colors duration-200" on:click={onRetrySearch}>
+                Try again
+              </button>
+              <button type="button" class="px-4 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 rounded-md shadow-sm transition-colors duration-200" on:click={onClearSearch}>
+                Clear search and filters
+              </button>
+            </div>
+          </div>
+        {:else if filteredTokens.length > 0}
           <div class="grid gap-3 {isMobile ? (mobileGridColumns === 1 ? 'grid-cols-1' : 'grid-cols-2') : ''} sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {#each filteredTokens.slice(0, displayCount) as token (token.tokenId)}
               <div class="w-full">

@@ -5,6 +5,7 @@
     import { scale } from 'svelte/transition';
     import { quintOut } from 'svelte/easing';
     import { onMount, onDestroy, tick } from 'svelte';
+    import { requestWalletPicker } from '../../../stores/walletPicker';
 
     export let showModal = false;
     export let token: Token;
@@ -35,6 +36,13 @@
 
     function closeModal() {
         showModal = false;
+    }
+
+    // Close the modal (and restore page scroll) before asking the layout to open the wallet picker.
+    async function closeAndRequestWallet() {
+        closeModal();
+        await tick();
+        requestWalletPicker();
     }
 
     function handleKeydown(event: KeyboardEvent) {
@@ -159,6 +167,7 @@
                     {listing}
                     isModal={true}
                     {showMenuIcon}
+                    onRequestWallet={closeAndRequestWallet}
                 />
             </div>
         </div>

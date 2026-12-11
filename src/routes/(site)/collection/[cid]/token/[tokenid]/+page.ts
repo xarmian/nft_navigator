@@ -1,6 +1,7 @@
 import type { Token, Collection } from '$lib/data/types';
 import { getNFD } from '$lib/utils/nfd';
-import { reformatTokenName, getTokens, getCollection } from '$lib/utils/indexer';
+import { reformatTokenName, lookupToken, getCollection } from '$lib/utils/indexer';
+import { error } from '@sveltejs/kit';
 import type { LayoutServerLoad } from '../../../../../$types';
 
 export const load = (async ({ params, fetch }) => {
@@ -9,10 +10,20 @@ export const load = (async ({ params, fetch }) => {
 	let token: Token | null = null;
 	let collection: Collection | null = null;
 
+	if (!/^\d+$/.test(params.cid ?? '') || !tokenId) {
+		throw error(404, 'Token not found');
+	}
+
 	if (contractId && tokenId) {
-		const tokens = await getTokens({ contractId, tokenId, fetch });
-		token = tokens.find((t) => t.tokenId === tokenId) ?? null;
-		
+		const result = await lookupToken({ contractId, tokenId, fetch });
+		if (result.status === 'missing') {
+			throw error(404, 'Token not found');
+		}
+		if (result.status === 'failed') {
+			throw error(503, 'Token details could not be loaded');
+		}
+		token = result.token;
+
 		// get NFD for owner
 		if (token) {
 			const nfd = await getNFD([token.owner], fetch);

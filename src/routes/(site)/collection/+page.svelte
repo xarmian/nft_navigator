@@ -2,13 +2,13 @@
     import type { PageData } from './$types';
     import { filters, collectionSort as sort } from '../../../stores/collection';
     import type { Collection } from '$lib/data/types';
-    import Select from '$lib/component/ui/Select.svelte';
 	import { onMount } from 'svelte';
 	import MultiCollectionView from '$lib/component/ui/MultiCollectionView.svelte';
     import { fade, fly } from 'svelte/transition';
     import LoadingSpinner from '$lib/component/ui/LoadingSpinner.svelte';
     import { selectedWallet } from "avm-wallet-svelte";
     import { getTokens } from "$lib/utils/indexer";
+    import { requestWalletPicker } from "../../../stores/walletPicker";
     
     export let data: PageData;
     let collections: Collection[] = data.collections;
@@ -127,37 +127,47 @@
 </script>
 <div class="container mx-auto px-4 py-8">
         <!-- Main Controls -->
-        <div class="flex flex-col md:flex-row justify-between items-center md:mb-8 gap-2 md:gap-4">
-            <div class="flex space-x-4 w-full md:w-auto justify-center md:justify-start">
+        <div class="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 lg:gap-4 md:mb-8">
+            <div class="grid grid-cols-3 gap-2 w-full md:flex md:w-auto md:gap-4">
                 <button
-                    class="{activeTab === 'all' ? 'text-nowrap bg-gradient-to-r from-blue-500 to-blue-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
+                    class="{activeTab === 'all' ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
                     on:click={() => { activeTab = 'all'; $filters.mintable = false; }}
                 >
                     <i class="fas fa-th"></i>
-                    <span>All Collections</span>
+                    <span class="text-sm md:text-base text-center leading-tight break-words">All Collections</span>
                 </button>
                 <button
-                    class="{activeTab === 'mintable' ? 'bg-gradient-to-r from-green-500 to-green-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
+                    class="{activeTab === 'mintable' ? 'bg-gradient-to-r from-green-500 to-green-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
                     on:click={() => { activeTab = 'mintable'; $filters.mintable = true; }}
                 >
                     <i class="fas fa-fire"></i>
-                    <span>Mintable</span>
+                    <span class="text-sm md:text-base text-center leading-tight break-words">Mintable</span>
                 </button>
                 <button
-                    class="{activeTab === 'mine' ? 'bg-gradient-to-r from-purple-500 to-purple-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
+                    class="{activeTab === 'mine' ? 'bg-gradient-to-r from-purple-500 to-purple-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
                     on:click={() => { activeTab = 'mine'; $filters.mintable = false; }}
                 >
                     <i class="fas fa-user"></i>
-                    <span>Mine</span>
+                    <span class="text-sm md:text-base text-center leading-tight break-words">Mine</span>
                 </button>
             </div>
-            <div class="flex justify-center md:justify-end w-full md:w-auto space-x-2 px-2 md:px-0">
-                <div class="flex-1 md:w-fit">
-                    <Select options={[{id:'Popularity', name: 'Popularity'},{id: 'Mint', name: 'Mint Date'},{id: 'Name', name: 'Name'},{id: 'Randomize', name: 'Randomize'}]} bind:value={$sort.by} />
-                </div>
-                <div class="flex-1 md:w-fit">
-                    <Select options={[{id: 'Descending', name: 'Descending'},{id: 'Ascending', name: 'Ascending'}]} bind:value={$sort.direction} />
-                </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full lg:w-auto">
+                <label class="flex items-center gap-2 min-w-0">
+                    <span class="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Sort by</span>
+                    <select bind:value={$sort.by} class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm py-2.5 px-3 w-full min-w-0">
+                        <option value="Popularity">Popularity</option>
+                        <option value="Mint">Mint Date</option>
+                        <option value="Name">Name</option>
+                        <option value="Randomize">Randomize</option>
+                    </select>
+                </label>
+                <label class="flex items-center gap-2 min-w-0">
+                    <span class="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Order</span>
+                    <select bind:value={$sort.direction} class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm py-2.5 px-3 w-full min-w-0">
+                        <option value="Descending">Descending</option>
+                        <option value="Ascending">Ascending</option>
+                    </select>
+                </label>
             </div>
         </div>
 
@@ -185,7 +195,22 @@
         </div>
 
         <!-- Empty State -->
-        {#if isMounted && filterCollections.length == 0}
+        {#if isMounted && filterCollections.length == 0 && activeTab === 'mine' && !wallet}
+            <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
+                <h2 class="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-4">Connect a wallet or watch an address to see your collections.</h2>
+                <button
+                    type="button"
+                    class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium"
+                    on:click|stopPropagation={requestWalletPicker}
+                >
+                    Connect wallet
+                </button>
+            </div>
+        {:else if isMounted && filterCollections.length == 0 && activeTab === 'mine' && userCollections.length == 0}
+            <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
+                <div class="text-gray-500 dark:text-gray-400">No collections found for this wallet.</div>
+            </div>
+        {:else if isMounted && filterCollections.length == 0}
             <div class="text-center py-16 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
                 <div class="text-gray-500 dark:text-gray-400 mb-4">Nothing to see here. Check back soon.</div>
                 <div class="w-full h-64 relative overflow-hidden rounded-lg">

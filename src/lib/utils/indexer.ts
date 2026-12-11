@@ -5,6 +5,7 @@ import voiGames from '$lib/data/voiGames.json';
 import { getCurrency } from './currency';
 import { getNFD } from './nfd';
 import { resolveEnvoiToken } from './envoi';
+import { classifyTokenLookup } from './tokenLookup';
 
 //export const indexerBaseURL = "https://arc72-idx.nftnavigator.xyz/nft-indexer/v1";
 //export const indexerBaseURL = "http://localhost:3000/nft-indexer/v1";
@@ -186,6 +187,35 @@ export const getTokens = async (params: getTokensParams): Promise<Token[]> => {
     } catch (err) {
         console.error('Error fetching tokens:', err);
         return cachedTokens; // Return cached tokens if fetch fails
+    }
+}
+
+export type TokenLookupResult = { status: 'found'; token: Token } | { status: 'missing' } | { status: 'failed' };
+
+// Look up a single token, distinguishing a missing token from a failed request.
+export async function lookupToken(params: { contractId: number; tokenId: string; fetch: FetchFunction }): Promise<TokenLookupResult> {
+    const urlParams = new URLSearchParams([
+        ['contractId', String(params.contractId)],
+        ['tokenId', String(params.tokenId)],
+        ['limit', '1'],
+    ]);
+    const url = `${indexerBaseURL}/tokens?${urlParams.toString()}`;
+
+    try {
+        const response = await params.fetch(url);
+        if (!response.ok) return { status: 'failed' };
+        const data: unknown = await response.json();
+        const status = classifyTokenLookup(response.ok, data, params.tokenId);
+        if (status !== 'found') return { status };
+
+        const body = data as ITokenResponse;
+        const matching = body.tokens.filter((t) => String(t.tokenId) === String(params.tokenId));
+        const tokens = await processTokenResponse({ ...body, tokens: matching }, { contractId: params.contractId, tokenId: params.tokenId, fetch: params.fetch });
+        const token = tokens.find((t) => String(t.tokenId) === String(params.tokenId));
+        return token ? { status: 'found', token } : { status: 'failed' };
+    } catch (err) {
+        console.error('Error looking up token:', err);
+        return { status: 'failed' };
     }
 }
 
