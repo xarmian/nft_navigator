@@ -134,21 +134,21 @@
                     on:click={() => { activeTab = 'all'; $filters.mintable = false; }}
                 >
                     <i class="fas fa-th"></i>
-                    <span class="text-sm md:text-base truncate max-w-full">All Collections</span>
+                    <span class="text-sm md:text-base text-center leading-tight break-words">All Collections</span>
                 </button>
                 <button
                     class="{activeTab === 'mintable' ? 'bg-gradient-to-r from-green-500 to-green-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
                     on:click={() => { activeTab = 'mintable'; $filters.mintable = true; }}
                 >
                     <i class="fas fa-fire"></i>
-                    <span class="text-sm md:text-base truncate max-w-full">Mintable</span>
+                    <span class="text-sm md:text-base text-center leading-tight break-words">Mintable</span>
                 </button>
                 <button
                     class="{activeTab === 'mine' ? 'bg-gradient-to-r from-purple-500 to-purple-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
                     on:click={() => { activeTab = 'mine'; $filters.mintable = false; }}
                 >
                     <i class="fas fa-user"></i>
-                    <span class="text-sm md:text-base truncate max-w-full">Mine</span>
+                    <span class="text-sm md:text-base text-center leading-tight break-words">Mine</span>
                 </button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full lg:w-auto">

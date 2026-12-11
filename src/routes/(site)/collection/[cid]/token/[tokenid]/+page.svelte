@@ -24,19 +24,19 @@
                                 </a>
                             </div>
                         </li>
-                        <li>
+                        <li class="min-w-0">
                             <div class="flex items-center min-w-0">
                                 <i class="fas fa-chevron-right text-gray-400 text-sm"></i>
                                 <a href="/collection/{data.contractId}" class="ml-2 sm:ml-4 min-w-0 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 flex items-center gap-2">
-                                    <FanIcon />
-                                    <span class="truncate max-w-[40vw] sm:max-w-none">{collection?.highforgeData?.title || 'Collection'}</span>
+                                    <span class="hidden sm:inline-flex"><FanIcon /></span>
+                                    <span class="truncate">{collection?.highforgeData?.title || 'Collection'}</span>
                                 </a>
                             </div>
                         </li>
-                        <li>
+                        <li class="min-w-0">
                             <div class="flex items-center min-w-0">
                                 <i class="fas fa-chevron-right text-gray-400 text-sm"></i>
-                                <span class="ml-2 sm:ml-4 text-gray-700 dark:text-gray-200 font-medium truncate max-w-[40vw] sm:max-w-none">
+                                <span class="ml-2 sm:ml-4 text-gray-700 dark:text-gray-200 font-medium truncate">
                                     {token?.metadata?.name || `Token ${token?.tokenId}`}
                                 </span>
                             </div>
