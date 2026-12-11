@@ -42,17 +42,57 @@ export function filterRankingTokens<T extends RankableToken>(
 }
 
 /**
+ * Whether the full Ranking list belongs to the collection on screen. The page component is
+ * reused when navigation moves to another collection, so a list loaded for one collection
+ * must not count as loaded for the next.
+ */
+export function isRankingLoadedFor(
+	loadedFor: string | null,
+	collectionId: string | null | undefined
+): boolean {
+	return loadedFor !== null && collectionId != null && loadedFor === collectionId;
+}
+
+/**
+ * Whether to start loading the full Ranking list: on the Ranking tab, when it is not yet
+ * loaded for this collection and no load for this collection is already in flight.
+ */
+export function shouldStartRankingLoad(state: {
+	view: string;
+	collectionId: string | null | undefined;
+	loadedFor: string | null;
+	loadingFor: string | null;
+}): boolean {
+	if (state.view !== 'ranking' || state.collectionId == null) return false;
+	if (isRankingLoadedFor(state.loadedFor, state.collectionId)) return false;
+	return state.loadingFor !== state.collectionId;
+}
+
+/**
+ * Whether a finished full-list load may be kept: only while the page still shows the
+ * collection it was started for.
+ */
+export function acceptRankingLoad(state: {
+	requestedFor: string;
+	collectionId: string | null | undefined;
+}): boolean {
+	return state.collectionId != null && state.requestedFor === state.collectionId;
+}
+
+/**
  * The list the Ranking tab renders. Once the full collection is loaded, Ranking renders
  * its own list, filtered locally, so whatever a search, clear or Load more writes to the
- * shared paged list cannot shrink it. Before that it shows the shared list.
+ * shared paged list cannot shrink it. Before that, or when the full list belongs to
+ * another collection, it shows the shared list.
  */
 export function rankingViewTokens<T extends RankableToken>(state: {
-	rankingLoaded: boolean;
+	rankingLoadedFor: string | null;
+	collectionId: string | null | undefined;
 	rankingTokens: T[];
 	sharedTokens: T[];
 	searchText: string;
 	filters: Record<string, string>;
 }): T[] {
-	if (!state.rankingLoaded) return state.sharedTokens;
+	if (!isRankingLoadedFor(state.rankingLoadedFor, state.collectionId)) return state.sharedTokens;
 	return filterRankingTokens(state.rankingTokens, state.searchText, state.filters);
 }
