@@ -2,13 +2,13 @@
 	import { SvelteToast, toast } from '@zerodevx/svelte-toast';
 	import { DarkMode } from 'flowbite-svelte';
 	import Icon from '$lib/assets/android-chrome-192x192.png';
-	import { Web3Wallet, selectedWallet, setOnAddHandler, setOnAuthHandler } from 'avm-wallet-svelte';
-	import { onDestroy, onMount } from 'svelte';
+	import { Web3Wallet, selectedWallet, setOnAddHandler, setOnAuthHandler, showWalletList } from 'avm-wallet-svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import CollectionSearch from '$lib/component/ui/Search.svelte';
 	import { page } from '$app/stores';
 	import { algodClient, algodIndexer } from '$lib/utils/algod';
 	import Cookies from 'js-cookie';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidateAll, afterNavigate } from '$app/navigation';
 	import { Confetti } from 'svelte-confetti';
 	import { showConfetti } from '../../stores/collection';
 	import { fly } from 'svelte/transition';
@@ -16,6 +16,7 @@
 	import { PUBLIC_WALLET_CONNECT_PROJECT_ID } from '$env/static/public';
 	import { fetchProjects } from '$lib/utils/projects';
 	import type { IProject } from '$lib/utils/projects';
+	import { walletPickerRequest } from '../../stores/walletPicker';
 
 	let projects: IProject[] = [];
 
@@ -47,9 +48,7 @@
 		}
     });
 
-	setOnAddHandler(async (wallets) => {
-		console.log('Wallet added', wallets);
-
+	setOnAddHandler(async () => {
 		/*const response = await fetch('/api/quests', {
 			method: 'POST',
 			headers: {
@@ -74,9 +73,7 @@
 		}*/
 	});
 
-	setOnAuthHandler(async (wallet) => {
-		console.log('Wallet authenticated', wallet);
-
+	setOnAuthHandler(async () => {
 		/*const response = await fetch('/api/quests', {
 			method: 'POST',
 			headers: {
@@ -105,6 +102,32 @@
 				invalidateAll();
 			}
 		}*/
+	});
+
+	// Open the header wallet picker when a page asks for it.
+	// On phones the picker lives in the menu panel, so open the menu first.
+	let lastPickerRequest: number | null = null;
+	const unsubPicker = walletPickerRequest.subscribe(async (value) => {
+		if (lastPickerRequest === null) {
+			lastPickerRequest = value;
+			return;
+		}
+		if (value === lastPickerRequest) return;
+		lastPickerRequest = value;
+		if (typeof window === 'undefined') return;
+
+		if (window.innerWidth < 1024) {
+			showMenu = true;
+			showBanner = false;
+		}
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+		await tick();
+		showWalletList.set(true);
+	});
+
+	// The menu panel ignores clicks inside it, so close it after navigating.
+	afterNavigate(() => {
+		showMenu = false;
 	});
 
 	async function loadProjects() {
@@ -142,6 +165,7 @@
 	onDestroy(() => {
 		unsub();
 		unsubWallet();
+		unsubPicker();
 		//connectedWalletsUnsub();
 	});
 
@@ -151,20 +175,20 @@
 	//import { Footer, FooterCopyright, FooterLinkGroup, FooterBrand, FooterLink } from 'flowbite-svelte';
 </script>
 
-<div class="app dark:text-white min-h-screen flex flex-col w-screen">
-	<div class="fixed z-10 w-screen">
+<div class="app dark:text-white min-h-screen flex flex-col w-full">
+	<div class="sticky top-0 z-30 w-full">
 		{#if showBanner}
 			<div transition:slide="{{ duration: 300, axis: 'y' }}" class="bg-blue-500 text-white text-center py-2 text-sm font-medium">
-				You are connected to Voi MainNet. Please use caution.
+				Network: Voi MainNet. Please use caution.
 			</div>
 		{/if}
-		<header class="bg-white dark:bg-gray-800 py-4 px-6 flex items-center justify-between w-full z-50 shadow-md">
+		<header class="bg-white dark:bg-gray-800 px-3 py-2 sm:px-6 sm:py-4 flex items-center justify-between w-full z-50 shadow-md">
 			<div class="flex items-center space-x-3">
 				<a href="/">
-					<img src="{Icon}" class="h-10 w-10 rounded-lg" alt="Logo" />
+					<img src="{Icon}" class="h-8 w-8 sm:h-10 sm:w-10 rounded-lg" alt="Logo" />
 				</a>
 				<div>
-					<div class="text-xl font-bold font-sans">NFT Navigator</div>
+					<div class="text-lg sm:text-xl font-bold font-sans whitespace-nowrap">NFT Navigator</div>
 					<div class="text-xs">on <a href="https://voi.network" target="_blank" class="underline text-blue-500 hover:text-blue-600">Voi</a> Network</div>
 				</div>
 			</div>
@@ -184,7 +208,7 @@
 					</div>
 				</a>
 			</nav>
-			<div class="flex items-center space-x-4">
+			<div class="flex items-center space-x-2 sm:space-x-4">
 				<div class="hidden lg:block">
 					<CollectionSearch expandDirection="left" />
 				</div>
@@ -209,39 +233,39 @@
 				</button>
 			</div>
 		</header>
+		{#if showMenu}
+			<div transition:fly={{ y: -50, duration: 300 }} class="lg:hidden absolute left-0 right-0 top-full bg-white dark:bg-gray-800 shadow-lg z-40 p-4">
+				<nav class="flex flex-col space-y-4">
+					<a href="/" class="nav-link {currentPath == '' ? 'text-blue-500' : ''}">Home</a>
+					<a href="/collection" class="nav-link {currentPath == 'collection' ? 'text-blue-500' : ''}">Collections</a>
+					<a href="/forsale" class="nav-link {currentPath == 'forsale' ? 'text-blue-500' : ''}">For Sale</a>
+					<a href="/lounge{extensionRouteLounge}" class="nav-link {currentPath == 'lounge' ? 'text-blue-500' : ''}">Lounge</a>
+					<a href="/analytics{extensionRoute}" class="nav-link {currentPath == 'analytics' ? 'text-blue-500' : ''}">Analytics</a>
+					<a href="/portfolio" class="nav-link {currentPath == 'portfolio' ? 'text-blue-500' : ''}">My Portfolio</a>
+				</nav>
+				<div class="mt-4 z-50 relative">
+					<CollectionSearch expandDirection="right" isExpanded={true} />
+				</div>
+				<div class="mt-4 flex justify-center">
+					<Web3Wallet availableWallets={['Kibisis','LuteWallet','Biatec Wallet','VoiWallet','WalletConnect']}
+						showAuthButtons={true} 
+						algodClient={algodClient} 
+						indexerClient={algodIndexer} 
+						allowWatchAccounts={true} 
+						wcProject={{
+							projectId: PUBLIC_WALLET_CONNECT_PROJECT_ID,
+							projectName: 'NFT Navigator',
+							projectDescription: 'NFT Navigator',
+							projectUrl: 'https://nftnavigator.xyz',
+							projectIcons: ['https://nftnavigator.xyz/android-chrome-192x192.png'],
+						}}
+						walletListClass="bg-gray-100 dark:bg-gray-700"/>
+				</div>
+			</div>
+		{/if}
 	</div>
-	{#if showMenu}
-		<div transition:fly={{ y: -50, duration: 300 }} class="lg:hidden fixed top-20 right-0 left-0 bg-white dark:bg-gray-800 shadow-lg z-40 p-4">
-			<nav class="flex flex-col space-y-4">
-				<a href="/" class="nav-link {currentPath == '' ? 'text-blue-500' : ''}">Home</a>
-				<a href="/collection" class="nav-link {currentPath == 'collection' ? 'text-blue-500' : ''}">Collections</a>
-				<a href="/forsale" class="nav-link {currentPath == 'forsale' ? 'text-blue-500' : ''}">For Sale</a>
-				<a href="/lounge{extensionRouteLounge}" class="nav-link {currentPath == 'lounge' ? 'text-blue-500' : ''}">Lounge</a>
-				<a href="/analytics{extensionRoute}" class="nav-link {currentPath == 'analytics' ? 'text-blue-500' : ''}">Analytics</a>
-				<a href="/portfolio" class="nav-link {currentPath == 'portfolio' ? 'text-blue-500' : ''}">My Portfolio</a>
-			</nav>
-			<div class="mt-4 z-50 relative">
-				<CollectionSearch expandDirection="right" isExpanded={true} />
-			</div>
-			<div class="mt-4 flex justify-center">
-				<Web3Wallet availableWallets={['Kibisis','LuteWallet','Biatec Wallet','VoiWallet','WalletConnect']}
-					showAuthButtons={true} 
-					algodClient={algodClient} 
-					indexerClient={algodIndexer} 
-					allowWatchAccounts={true} 
-					wcProject={{
-						projectId: PUBLIC_WALLET_CONNECT_PROJECT_ID,
-						projectName: 'NFT Navigator',
-						projectDescription: 'NFT Navigator',
-						projectUrl: 'https://nftnavigator.xyz',
-						projectIcons: ['https://nftnavigator.xyz/android-chrome-192x192.png'],
-					}}
-					walletListClass="bg-gray-100 dark:bg-gray-700"/>
-			</div>
-		</div>
-	{/if}
 
-	<main class="flex-grow {showBanner ? 'pt-28' : 'pt-20'}">
+	<main class="flex-grow">
 		<slot />
 	</main>
 

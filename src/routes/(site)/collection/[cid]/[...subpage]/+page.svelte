@@ -13,6 +13,8 @@
     import CollectionStats from './components/CollectionStats.svelte';
     import CollectionTabs from './components/CollectionTabs.svelte';
     import { invalidateAll } from '$app/navigation';
+    import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
+    import type { SearchStatus } from '$lib/utils/tokenSearch';
 
     export let data: PageData;
     $: contractId = data.contractId;
@@ -139,75 +141,70 @@
         }
     }
 
-    // Watch for filter changes and refresh from API when using server-side filtering
-    // Only triggers when filters or search text actually change - not on tab changes
-    // For ranking tab, use local filtering if we have all tokens loaded
+    // Search and filter state for the token grid
+    let searchStatus: SearchStatus = 'idle';
+    let lastKey = queryKey('', {});
+    const searchGate = createLatestGate();
+    $: searchLoading = searchStatus === 'loading';
+    $: queryActive = isActiveQuery(searchText, filters);
+
+    // Run a search whenever the search text or filters change.
+    // For the ranking tab with all tokens loaded, filtering happens locally instead.
     $: {
-        if (tokens && tokens.length > 0 && 
-            (searchText !== '' || Object.values(filters).some(v => v !== '')) &&
-            !(currentView === 'ranking' && tabDataLoaded.ranking)) {
-            console.log('Triggering API search/filter:', { searchText, filters, currentView });
-            loadFilteredTokens(searchText, filters);
+        const key = queryKey(searchText, filters);
+        if (!(currentView === 'ranking' && tabDataLoaded.ranking) && key !== lastKey) {
+            lastKey = key;
+            runSearch();
         }
     }
-    
-    // Track state to avoid duplicate requests
-    let lastSearch = '';
-    let isSearchPending = false;
-    
-    // Function to fetch tokens with filters directly from API
-    async function loadFilteredTokens(searchValue: string, filterValues: Record<string, string>) {
-        if (!contractId || loading) return;
-        
-        console.log('loadFilteredTokens called:', { searchValue, filterValues, contractId });
-        
-        // Create a hash of the current search parameters
-        const searchHash = `${searchValue}:${JSON.stringify(filterValues)}`;
-        
-        // Skip if this exact search is already being processed or was just completed
-        if (isSearchPending || searchHash === lastSearch) return;
-        
-        // Mark as pending and save for comparison
-        isSearchPending = true;
-        lastSearch = searchHash;
-        
-        loading = true;
+
+    // Fetch the first page of the filtered list, or restore the unfiltered list when the query is cleared
+    async function runSearch() {
+        if (!contractId) return;
+        const id = contractId.toString();
+
+        if (!isActiveQuery(searchText, filters)) {
+            // Invalidate any search still in flight
+            searchGate.begin();
+            tokenCache.setTokens(id, data.tokens);
+            tokensNextToken = data.initialNextToken;
+            searchStatus = 'idle';
+            displayCount = 10;
+            return;
+        }
+
+        const ticket = searchGate.begin();
+        searchStatus = 'loading';
+        const metadataProperties = createMetadataFilters(filters);
+
         try {
-            // Create metadata properties filter from current filters
-            const metadataProperties = createMetadataFilters(filterValues);
-            
-            // Use the getTokensWithPagination function with metadata filtering
             const response = await getTokensWithPagination({
-                contractId: contractId.toString(),
+                contractId: id,
                 fetch,
                 limit: 50,
-                nextToken: tokensNextToken || undefined,
-                metadataSearch: searchValue || undefined,
-                metadataProperties: Object.keys(metadataProperties).length > 0 ? metadataProperties : undefined
+                metadataSearch: searchText || undefined,
+                metadataProperties: Object.keys(metadataProperties).length > 0 ? metadataProperties : undefined,
+                throwOnError: true
             });
-            
-            if (response.tokens.length > 0) {
-                console.log('Setting filtered tokens in cache:', response.tokens.length);
-                // Replace tokens in the cache with filtered results
-                tokenCache.setTokens(contractId.toString(), response.tokens);
-                
-                // Update nextToken for future pagination
-                tokensNextToken = response.nextToken;
-            } else {
-                console.log('No filtered tokens found, setting empty cache');
-                // If no matching tokens were found, show empty state
-                tokenCache.setTokens(contractId.toString(), []);
-                tokensNextToken = null;
-            }
-            
-            // Reset display count when search/filter changes
+            if (!searchGate.isLatest(ticket)) return;
+            tokenCache.setTokens(id, response.tokens);
+            tokensNextToken = response.nextToken;
+            searchStatus = 'loaded';
             displayCount = 10;
         } catch (error) {
+            if (!searchGate.isLatest(ticket)) return;
             console.error('Error loading filtered tokens:', error);
-        } finally {
-            loading = false;
-            isSearchPending = false;
+            searchStatus = 'error';
         }
+    }
+
+    function clearSearchAndFilters() {
+        setSearchTextAndLoad('');
+        Object.keys(filters).forEach((key) => setFilterAndLoad(key, ''));
+    }
+
+    function retrySearch() {
+        runSearch();
     }
 
     // Helper function for sorting tokens
@@ -241,12 +238,6 @@
     // Consolidated reactive block to handle all tab views
     $: {
         const cached = $tokenCache[contractId.toString()];
-        console.log('Main reactive declaration triggered:', { 
-            currentView, 
-            cachedTokensCount: cached?.tokens?.length || 0,
-            searchText,
-            filters
-        });
         let tokensToDisplay: Token[] = []; // Initialize default
 
         if (currentView === 'forsale') {
@@ -298,7 +289,8 @@
                         ...t,
                         visible: undefined // Remove the visible property
                     }));
-                } else if (data.tokens && data.tokens.length > 0) {
+                } else if (!queryActive && data.tokens && data.tokens.length > 0) {
+                    // Never fall back to the unfiltered list while a search or filter is active
                     tokensToDisplay = data.tokens;
                     cached.tokens = data.tokens;
                 }
@@ -334,7 +326,7 @@
                     }
                     
                     tokensToDisplay = allTokens;
-                } else if (data.tokens && data.tokens.length > 0) {
+                } else if (!queryActive && data.tokens && data.tokens.length > 0) {
                     tokensToDisplay = data.tokens;
                     cached.tokens = data.tokens;
                 }
@@ -451,8 +443,8 @@
             return;
         }
         
-        // For other tabs, use normal pagination
-        if (nextToken && !loading) {
+        // For other tabs, use normal pagination (not while a new search is replacing the list)
+        if (nextToken && !loading && !searchLoading) {
             await loadMoreTokens();
         }
         
@@ -616,6 +608,7 @@
         if (loading || !contractId || nextToken === null) return;
         
         loading = true;
+        const startKey = lastKey;
         try {
             // Load more tokens based on the current tab
             if (currentView === 'tokens' || currentView === 'burned' || currentView === 'mine' || currentView === 'ranking') {
@@ -646,6 +639,9 @@
                 }
                 
                 const response = await getTokensWithPagination(params);
+
+                // The query changed while this page was loading; the new search owns the cache and cursor
+                if (startKey !== lastKey) return;
                 
                 if (response.tokens.length > 0) {
                     // Add tokens to the cache
@@ -757,6 +753,12 @@
     function setSortDirection(dir: 'asc' | 'desc') {
         sortDirection = dir;
     }
+
+    $: searchState = searchView({
+        active: queryActive,
+        status: currentView === 'ranking' && tabDataLoaded.ranking ? 'loaded' : searchStatus,
+        count: filteredTokens.length
+    });
 
     let isMobile = false;
     if (typeof window !== 'undefined') {
@@ -917,7 +919,7 @@
     {sortDirection}
     {filteredTokens}
     {displayCount}
-    {loading}
+    loading={loading || searchLoading}
     {searchText}
     setSearchText={setSearchTextAndLoad}
     {filters}
@@ -932,6 +934,9 @@
     onLoadMore={showMore}
     {nextToken}
     {tabDataLoaded}
+    {searchState}
+    onClearSearch={clearSearchAndFilters}
+    onRetrySearch={retrySearch}
   />
 </div>
 

@@ -22,8 +22,8 @@
   export let uniqueCollectors: number;
 
 </script>
-<div class="flex flex-row pl-4 mt-auto w-full pt-4 bg-gray-400 dark:bg-black bg-opacity-50">
-  <div class="flex flex-row justify-between w-full mx-4 flex-wrap gap-y-2">
+<div class="flex flex-row pl-4 mt-auto w-full min-w-0 pt-4 bg-gray-400 dark:bg-black bg-opacity-50">
+  <div class="flex flex-row justify-between w-full min-w-0 mx-4 flex-wrap gap-y-2">
     {#if isMinting}
       <div class="w-full mb-3">
         <div class="flex justify-between items-center text-sm mb-1.5">
@@ -87,7 +87,7 @@
         <button class="tooltip cursor-pointer" on:click={() => collection?.mintRound && openExplorer(collection.mintRound)}>
           {mintDate ?? '-'}
           {#if mintDateTime}
-            <div class="tooltiptext w-[400px] p-4 bg-gray-800 border border-gray-700 rounded-lg shadow-xl">
+            <div class="tooltiptext w-[400px] max-w-[calc(100vw-2rem)] p-4 bg-gray-800 border border-gray-700 rounded-lg shadow-xl">
               <div class="text-base font-semibold mb-3 text-white border-b border-gray-700 pb-2">Collection Details</div>
               <!-- Collection Creation -->
               <div class="mb-4">
@@ -160,20 +160,24 @@
     position: relative;
     display: inline-block;
   }
+  /* Closed tooltips are removed from layout so they cannot widen the page. */
   .tooltip .tooltiptext {
-    visibility: hidden;
+    display: none;
     border-radius: 6px;
     position: absolute;
     z-index: 100;
     bottom: 125%;
     left: 50%;
     margin-left: -60px;
-    opacity: 0;
-    transition: opacity 0.3s;
+    max-width: min(400px, calc(100vw - 2rem));
   }
-  .tooltip:hover .tooltiptext {
-    visibility: visible;
-    opacity: 1;
+  .tooltip:hover .tooltiptext,
+  .tooltip:focus-within .tooltiptext {
+    display: block;
+  }
+  .tooltip:hover .tooltiptext.flex,
+  .tooltip:focus-within .tooltiptext.flex {
+    display: flex;
   }
   @media (max-width: 768px) {
     .tooltip .tooltiptext {

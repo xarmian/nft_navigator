@@ -13,9 +13,9 @@
     <!-- Breadcrumb Navigation -->
     <div class="bg-white/80 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-700">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center h-16 justify-between">
-                <nav class="flex" aria-label="Breadcrumb">
-                    <ol class="flex items-center space-x-4">
+            <div class="flex items-center h-16 justify-between gap-2">
+                <nav class="flex min-w-0" aria-label="Breadcrumb">
+                    <ol class="flex items-center min-w-0 space-x-2 sm:space-x-4">
                         <li>
                             <div>
                                 <a href="/" class="text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
@@ -25,25 +25,25 @@
                             </div>
                         </li>
                         <li>
-                            <div class="flex items-center">
+                            <div class="flex items-center min-w-0">
                                 <i class="fas fa-chevron-right text-gray-400 text-sm"></i>
-                                <a href="/collection/{token?.contractId}" class="ml-4 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 flex items-center gap-2 whitespace-nowrap">
+                                <a href="/collection/{data.contractId}" class="ml-2 sm:ml-4 min-w-0 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 flex items-center gap-2">
                                     <FanIcon />
-                                    <span>{collection?.highforgeData?.title || 'Collection'}</span>
+                                    <span class="truncate max-w-[40vw] sm:max-w-none">{collection?.highforgeData?.title || 'Collection'}</span>
                                 </a>
                             </div>
                         </li>
                         <li>
-                            <div class="flex items-center">
+                            <div class="flex items-center min-w-0">
                                 <i class="fas fa-chevron-right text-gray-400 text-sm"></i>
-                                <span class="ml-4 text-gray-700 dark:text-gray-200 font-medium whitespace-nowrap">
+                                <span class="ml-2 sm:ml-4 text-gray-700 dark:text-gray-200 font-medium truncate max-w-[40vw] sm:max-w-none">
                                     {token?.metadata?.name || `Token ${token?.tokenId}`}
                                 </span>
                             </div>
                         </li>
                     </ol>
                 </nav>
-                <div class="flex items-center">
+                <div class="flex items-center flex-shrink-0">
                     {#if token}
                         <Share url={`https://nftnavigator.xyz/collection/${token.contractId}/token/${token.tokenId}`} 
                                text="Check out {token.metadata?.name??String(token.tokenId)} on NFT Navigator @voinftnavigator! #Voiagers #VoiNFTs" />
