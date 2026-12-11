@@ -187,6 +187,13 @@
                 throwOnError: true
             });
             if (!searchGate.isLatest(ticket)) return;
+            if (currentView === 'ranking' && tabDataLoaded.ranking) {
+                // Ranking now holds the full collection and filters it locally; keep that cache.
+                // Forget the key so the search runs again when another tab is shown.
+                lastKey = '';
+                searchStatus = 'idle';
+                return;
+            }
             tokenCache.setTokens(id, response.tokens);
             tokensNextToken = response.nextToken;
             searchStatus = 'loaded';
@@ -692,6 +699,8 @@
             }
         } catch (error) {
             console.error('Error loading more tokens:', error);
+            // The query changed while this page was loading; the new search owns the cursor
+            if (startKey !== lastKey) return;
             if (currentView === 'forsale') {
                 listingsNextToken = null;
             } else {
