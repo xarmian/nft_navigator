@@ -16,7 +16,7 @@
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
     import type { SearchStatus } from '$lib/utils/tokenSearch';
     import { parseTokenNumberQuery, mergeTokenIdMatch, pinTokenFirst } from '$lib/utils/tokenNumberSearch';
-    import { rankingViewTokens } from '$lib/utils/rankingList';
+    import { rankingViewTokens, isRankingLoadedFor, shouldStartRankingLoad, acceptRankingLoad } from '$lib/utils/rankingList';
 
     export let data: PageData;
     $: contractId = data.contractId;
@@ -33,6 +33,13 @@
     // The full ranked collection; only loadAllTokensForRanking writes it, so searches,
     // clears and Load more on other tabs (which replace the shared token cache) cannot shrink it
     let rankingTokens: Token[] = [];
+    // The collection rankingTokens belongs to, and the one whose full load is in flight. The page
+    // is reused when navigation moves to another collection, so Ranking counts as loaded only
+    // when rankingLoadedFor is the collection on screen.
+    let rankingLoadedFor: string | null = null;
+    let rankingLoadingFor: string | null = null;
+    $: collectionKey = contractId != null ? contractId.toString() : null;
+    $: rankingLoaded = isRankingLoadedFor(rankingLoadedFor, collectionKey);
     // Token id the current search matched by number; the Tokens tab shows it first
     let pinnedTokenId: string | null = null;
     let displayCount = 10;
@@ -63,7 +70,7 @@
         forsale: false,
         mine: false,
         burned: false,
-        ranking: false, // Needs special handling to load all tokens
+        // Ranking is not tracked here: see rankingLoadedFor
         transactions: true, // Component handles its own data
         collectors: true, // Component handles its own data
         feed: true, // Component handles its own data
@@ -161,7 +168,7 @@
     // For the ranking tab with all tokens loaded, filtering happens locally instead.
     $: {
         const key = queryKey(searchText, filters);
-        if (!(currentView === 'ranking' && tabDataLoaded.ranking) && key !== lastKey) {
+        if (!(currentView === 'ranking' && rankingLoaded) && key !== lastKey) {
             lastKey = key;
             runSearch();
         }
@@ -226,7 +233,7 @@
         } catch (error) {
             if (!searchGate.isLatest(ticket)) return;
             console.error('Error loading filtered tokens:', error);
-            if (currentView === 'ranking' && tabDataLoaded.ranking) {
+            if (currentView === 'ranking' && rankingLoaded) {
                 // Ranking filters locally; run the search again when another tab is shown.
                 lastKey = '';
                 searchStatus = 'idle';
@@ -298,10 +305,11 @@
                 loadForSaleData();
             }
         
-        } else if (currentView === 'ranking' && tabDataLoaded.ranking) {
+        } else if (currentView === 'ranking' && rankingLoaded) {
             // Ranking renders the full collection it loaded, filtered locally
             tokensToDisplay = rankingViewTokens({
-                rankingLoaded: true,
+                rankingLoadedFor,
+                collectionId: collectionKey,
                 rankingTokens,
                 sharedTokens: cached?.tokens ?? [],
                 searchText,
@@ -376,7 +384,9 @@
 
     // Separate reactive declaration for background ranking calculation
     // This runs independently and doesn't trigger the main reactive declaration
-    $: if (currentView === 'ranking' && !tabDataLoaded.ranking && contractId) {
+    // (It does not read rankingLoadingFor: a failed load clears that, and must not retry at once.
+    // loadAllTokensForRanking checks it, so a second trigger while a load runs does nothing.)
+    $: if (currentView === 'ranking' && collectionKey && !rankingLoaded) {
         // Use setTimeout to break the reactive cycle
         setTimeout(() => {
             loadAllTokensForRanking();
@@ -462,7 +472,7 @@
     
     async function showMore() {
         // For ranking tab with all tokens loaded, just increase display count
-        if (currentView === 'ranking' && tabDataLoaded.ranking) {
+        if (currentView === 'ranking' && rankingLoaded) {
             displayCount += 10;
             return;
         }
@@ -782,7 +792,7 @@
 
     $: searchState = searchView({
         active: queryActive,
-        status: currentView === 'ranking' && tabDataLoaded.ranking ? 'loaded' : searchStatus,
+        status: currentView === 'ranking' && rankingLoaded ? 'loaded' : searchStatus,
         count: filteredTokens.length
     });
 
@@ -847,7 +857,10 @@
 
     // Dedicated function to load all tokens for ranking calculation (background process)
     async function loadAllTokensForRanking() {
-        if (!contractId || tabDataLoaded.ranking) return;
+        // The trigger can fire again before a load finishes; one load per collection at a time
+        if (!shouldStartRankingLoad({ view: currentView, collectionId: collectionKey, loadedFor: rankingLoadedFor, loadingFor: rankingLoadingFor })) return;
+        const id = collectionKey as string;
+        rankingLoadingFor = id;
         
         // Don't set loading to true for this background process
         // We want the UI to remain responsive while loading all tokens
@@ -859,7 +872,7 @@
             
             do {
                 const response = await getTokensWithPagination({
-                    contractId: contractId.toString(),
+                    contractId: id,
                     fetch,
                     limit: 100, // Use larger limit to reduce API calls
                     nextToken: currentNextToken || undefined
@@ -872,7 +885,7 @@
             // Now calculate rankings for all tokens
             if (allTokens.length > 0) {
                 // Get collection metadata to check for trait counts
-                const collection = await getCollection({ contractId: Number(contractId), fetch });
+                const collection = await getCollection({ contractId: Number(id), fetch });
                 
                 if (collection?.metadata) {
                     try {
@@ -890,13 +903,15 @@
                 }
             }
             
+            // The page moved to another collection while this loaded; that collection loads its own list
+            if (!acceptRankingLoad({ requestedFor: id, collectionId: collectionKey })) return;
             // Ranking keeps its own copy; the shared token cache stays the paged/search list
             rankingTokens = allTokens;
-            // Mark ranking as loaded
-            tabDataLoaded.ranking = true;
-            
+            rankingLoadedFor = id;
         } catch (error) {
             console.error('Error loading all tokens for ranking:', error);
+        } finally {
+            if (rankingLoadingFor === id) rankingLoadingFor = null;
         }
     }
 </script>
@@ -954,7 +969,7 @@
     {rawCollectors}
     onLoadMore={showMore}
     {nextToken}
-    {tabDataLoaded}
+    tabDataLoaded={{ ...tabDataLoaded, ranking: rankingLoaded }}
     {searchState}
     onClearSearch={clearSearchAndFilters}
     onRetrySearch={retrySearch}
