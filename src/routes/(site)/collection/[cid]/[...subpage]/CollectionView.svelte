@@ -140,18 +140,20 @@
     const status: Record<PagedTab, SearchStatus> = { tokens: 'idle', mine: 'idle', burned: 'idle' };
     let loadingListings = false;
     $: nextToken = tabCursor(currentView, pages, listingsNextToken);
-    $: searchStatus = isPagedTab(currentView) ? status[currentView] : 'loaded';
+    // Until its full list has loaded, Ranking shows and searches the All Tokens list
+    $: listTab = currentView === 'ranking' && !rankingLoaded ? 'tokens' : currentView;
+    $: searchStatus = isPagedTab(listTab) ? status[listTab] : 'loaded';
     $: loading = currentView === 'forsale' ? loadingListings : searchStatus === 'loading';
     $: queryActive = isActiveQuery(searchText, filters);
     $: key = queryKey(searchText, filters);
     $: owner = $selectedWallet?.address;
 
-    // Ranking filters its full list locally. Mine also depends on the watched address.
-    $: if (browser && isPagedTab(currentView) && (currentView !== 'mine' || owner)) {
-        const pageKey = currentView === 'mine' ? `${owner}:${key}` : key;
-        if (pageKeys[currentView] !== pageKey) {
-            pageKeys[currentView] = pageKey;
-            runSearch(currentView);
+    // Ranking filters its full list locally once loaded. Mine also depends on the watched address.
+    $: if (browser && isPagedTab(listTab) && (listTab !== 'mine' || owner)) {
+        const pageKey = listTab === 'mine' ? `${owner}:${key}` : key;
+        if (pageKeys[listTab] !== pageKey) {
+            pageKeys[listTab] = pageKey;
+            runSearch(listTab);
         }
     }
 
@@ -214,7 +216,7 @@
     }
 
     function retrySearch() {
-        if (isPagedTab(currentView)) runSearch(currentView);
+        if (isPagedTab(listTab)) runSearch(listTab);
     }
 
     // Helper function for sorting tokens
