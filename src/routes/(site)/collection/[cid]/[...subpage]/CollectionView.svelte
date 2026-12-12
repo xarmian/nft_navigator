@@ -12,7 +12,7 @@
     import CollectionStats from './components/CollectionStats.svelte';
     import CollectionTabs from './components/CollectionTabs.svelte';
     import {
-        appendTokenPage, isBurned, isPagedTab, keepLoadedListings, tabCursor, tabFromSubpage,
+        appendTokenPage, isBurned, isPagedTab, keepLoadedListings, refreshTokenPages, tabCursor, tabFromSubpage,
         tabNames, tabPath, tokenFilters, tokenPages, type PagedTab
     } from '$lib/utils/collectionTabs';
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
@@ -133,11 +133,33 @@
 
     // Each list owns its cursor. A response can only advance the tab and query that requested it.
     const canCache = () => !destroyed;
-    const firstPage = { tokens: data.tokens, nextToken: data.initialNextToken };
-    const pages = tokenPages<Token>(firstPage);
-    const pageKeys: Partial<Record<PagedTab, string>> = { tokens: queryKey('', {}) };
+    let firstPage = { tokens: data.tokens, nextToken: data.initialNextToken };
+    let pages = tokenPages<Token>(firstPage);
+    let pageKeys: Partial<Record<PagedTab, string>> = { tokens: queryKey('', {}) };
     const requests = { tokens: createLatestGate(), mine: createLatestGate(), burned: createLatestGate() };
     const status: Record<PagedTab, SearchStatus> = { tokens: 'idle', mine: 'idle', burned: 'idle' };
+    // The exact number lookup is collection-wide, so changing tabs can reuse it.
+    let numberLookup: { key: string; result: Promise<{ tokens: Token[] }> } | undefined;
+    let previousTab: string | undefined;
+    $: refreshTokens(data);
+
+    function refreshTokens(next: PageData) {
+        const first = { tokens: next.tokens, nextToken: next.initialNextToken };
+        const result = refreshTokenPages(previousTab, next.subpage, pages, pageKeys, first);
+        previousTab = next.subpage;
+        if (!result.refreshed) return;
+
+        // Discard in-flight responses even for tabs that won't search again until opened.
+        for (const tab of ['tokens', 'mine', 'burned'] as const) {
+            requests[tab].begin();
+            status[tab] = 'idle';
+        }
+        numberLookup = undefined;
+        firstPage = first;
+        pages = result.pages;
+        pageKeys = result.pageKeys;
+    }
+
     let loadingListings = false;
     $: nextToken = tabCursor(currentView, pages, listingsNextToken);
     // Until its full list has loaded, Ranking shows and searches the All Tokens list
@@ -156,9 +178,6 @@
             runSearch(listTab);
         }
     }
-
-    // The exact number lookup is collection-wide, so changing tabs can reuse it.
-    let numberLookup: { key: string; result: Promise<{ tokens: Token[] }> } | undefined;
 
     async function runSearch(tab: PagedTab) {
         const ticket = requests[tab].begin();

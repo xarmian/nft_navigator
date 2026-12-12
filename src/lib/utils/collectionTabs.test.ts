@@ -91,3 +91,45 @@ test('extra loaded listings survive a tab change but not a refresh of the same t
 	assert.equal(tabs.keepLoadedListings(true, 'forsale', 'forsale'), false);
 	assert.equal(tabs.keepLoadedListings(false, 'forsale', 'tokens'), false);
 });
+
+test('a same-tab reload replaces all paged lists and preserves Ranking', () => {
+	const pages = tabs.tokenPages({ tokens: ['old', 'page two'], nextToken: 'all-3' });
+	pages.mine = { tokens: ['mine'], nextToken: 'mine-2' };
+	pages.burned = { tokens: ['burned'], nextToken: 'burned-2' };
+	pages.ranking = { tokens: ['ranked'], nextToken: null };
+	const keys = { tokens: 'search', mine: 'search', burned: 'search' };
+	const first = { tokens: ['fresh'], nextToken: 'fresh-2' };
+
+	const result = tabs.refreshTokenPages('tokens', 'tokens', pages, keys, first);
+	assert.equal(result.refreshed, true);
+	assert.deepEqual(result.pages, {
+		tokens: first,
+		mine: { tokens: [], nextToken: null },
+		burned: { tokens: [], nextToken: null },
+		ranking: { tokens: ['ranked'], nextToken: null }
+	});
+	assert.deepEqual(result.pageKeys, {});
+});
+
+test('initial data and tab changes keep loaded pages, cursors, and query keys', () => {
+	const pages = tabs.tokenPages({ tokens: ['one', 'two'], nextToken: 'all-3' });
+	pages.mine = { tokens: ['mine'], nextToken: 'mine-2' };
+	pages.burned = { tokens: ['burned'], nextToken: 'burned-2' };
+	const pageKeys = { tokens: 'search', mine: 'owner:search', burned: 'search' };
+	const before = structuredClone({ pages, pageKeys });
+	const first = { tokens: ['fresh'], nextToken: 'fresh-2' };
+
+	for (const previous of [undefined, 'tokens']) {
+		const result = tabs.refreshTokenPages(previous, 'mine', pages, pageKeys, first);
+		assert.deepEqual(result, { refreshed: false, ...before });
+	}
+});
+
+test('a reload on Mine clears the owner-prefixed key', () => {
+	const first = { tokens: ['one'], nextToken: null };
+	const pages = tabs.tokenPages(first);
+	const keys = { mine: 'owner:search' };
+	const result = tabs.refreshTokenPages('mine', 'mine', pages, keys, first);
+	assert.equal(result.refreshed, true);
+	assert.equal(result.pageKeys.mine, undefined);
+});
