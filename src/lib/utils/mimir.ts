@@ -129,6 +129,9 @@ export interface ISale {
 }
 
 export interface GetTokensParams {
+    isBurned?: boolean;
+    // A collection view can close while token metadata is being resolved.
+    canCache?: () => boolean;
     contractId?: string | number;
     tokenId?: string;
     tokenIds?: string;  // comma-separated list of tokenIds
@@ -1008,6 +1011,7 @@ export async function getTokensWithPagination(params: GetTokensParams): Promise<
     if (params.contractId) urlParams.append('contractId', params.contractId.toString());
     if (params.tokenId) urlParams.append('tokenId', params.tokenId);
     if (params.owner) urlParams.append('owner', params.owner);
+    if (params.isBurned !== undefined) urlParams.append('isBurned', String(params.isBurned));
     if (params.limit) urlParams.append('limit', params.limit.toString());
     if (params.nextToken) urlParams.append('next-token', params.nextToken);
     // Only add includes if it's specified and not the default 'metadata' value
@@ -1036,7 +1040,7 @@ export async function getTokensWithPagination(params: GetTokensParams): Promise<
         const data: ITokenResponse = await response.json();
         const tokens = await processTokenResponse(data);
         
-        if (params.contractId) {
+        if (params.contractId && (params.canCache?.() ?? true)) {
             const tokenMap = get(tokenStore);
             tokens.forEach(token => {
                 tokenMap.set(`${token.contractId}_${token.tokenId}`, token);

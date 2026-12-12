@@ -6,6 +6,7 @@
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { navigating } from '$app/stores';
+	import { isCollectionTabChange } from '$lib/utils/collectionTabs';
 	import { isLoading } from '../stores/loading';
 	import GlobalLoadingSpinner from '$lib/component/ui/GlobalLoadingSpinner.svelte';
 	import { handleIpfsImageError } from '$lib/utils/ipfsImageFallback';
@@ -17,14 +18,8 @@
 		return () => document.removeEventListener('error', handleIpfsImageError, { capture: true });
 	});
 
-	// Show loading spinner when navigating between pages
-	$: {
-		if ($navigating) {
-			isLoading.set(true);
-		} else {
-			isLoading.set(false);
-		}
-	}
+	// Keep the collection tabs clickable while another tab is loading.
+	$: isLoading.set(!!$navigating && !isCollectionTabChange($navigating.from, $navigating.to));
 
 	/*let { supabase, session } = data;
 	$: ({ supabase, session } = data);
