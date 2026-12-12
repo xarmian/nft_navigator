@@ -7,6 +7,7 @@ import * as confirmation from './listingConfirm.ts';
 
 const {
 	confirmsListing,
+	tokenAfterArcpayPoll,
 	findConfirmedListing,
 	classifyListing,
 	tokenForConfirmedListing,
