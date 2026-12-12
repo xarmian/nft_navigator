@@ -90,7 +90,7 @@ for (const messageId of [null, '17']) {
 		test(`${page} checks ownership for a verified ${ownsToken ? 'owner' : 'nonowner'}`, async () => {
 			assert.deepEqual(await readFeed('42', verified, ownsToken ? [42] : [], messageId), {
 				calls: [
-					['getTokens', { owner: 'wallet', contractId: '42', invalidate: true }],
+					['getTokens', { owner: 'wallet', contractId: '42' }],
 					['getMessages', '42', messageId, ownsToken, 'wallet', 100]
 				],
 				messages: posts

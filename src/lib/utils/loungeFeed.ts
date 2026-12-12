@@ -32,7 +32,6 @@ export async function readLoungeMessages(
 
 	if (!walletId || !isValid) return getMessages(cid, messageId, false, walletId, limit);
 
-	// The collection cache can include tokens owned by other wallets.
-	const tokens = await getTokens({ owner: walletId, contractId: cid, invalidate: true });
+	const tokens = await getTokens({ owner: walletId, contractId: cid });
 	return getMessages(cid, messageId, tokens.length > 0, walletId, limit);
 }
