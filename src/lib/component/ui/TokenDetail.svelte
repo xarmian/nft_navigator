@@ -2,6 +2,7 @@
     import type { Token, Collection, Listing, Currency } from '$lib/data/types';
     import TokenName from '$lib/component/ui/TokenName.svelte';
     import { hasArcpayResult, pollUntil, sharedTxGate, tokenAfterSend } from '$lib/utils/txFlow';
+    import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from 'avm-wallet-svelte';
 	import SendTokenModal from './SendTokenModal.svelte';
@@ -14,7 +15,7 @@
 	import BuyTokenModal from './BuyTokenModal.svelte';
     import ListTokenModal from './ListTokenModal.svelte';
     import NautilusLogo from '$lib/assets/nautilus.svg';
-    import { listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
+    import { getListings as getListingsArcpay, invalidateListingsCache, listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
     import type { Listing as AListing } from '$lib/arcpay';
     import { browser } from '$app/environment';
     import TokenDetailModal from './TokenDetailModal.svelte';
@@ -124,7 +125,9 @@
             if (arcpayListing) {
                 const processedListing = await processArcpayListing(arcpayListing);
                 if (processedListing) {
-                    listing = processedListing;
+                    listing = processedListing.listing;
+                    currency = processedListing.currency;
+                    return;
                 }
             }
             else {
@@ -314,41 +317,56 @@
         waitingForConfirmationModal = false;
 
         try {
-            const initialApproved = token.approved;
-            const txId = await listTokenArcpay(token);
+            const submittedToken = token;
+            const { contractId, tokenId, approved: initialApproved } = submittedToken;
+            const listingId = await listTokenArcpay(submittedToken);
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-            if (!hasArcpayResult(txId)) {
+            if (!hasArcpayResult(listingId)) {
                 arcpayNotice = 'No transaction was submitted.';
                 return;
             }
             waitingForConfirmationModal = true;
-            const { contractId, tokenId } = token;
+            const shouldStop = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket);
+            let approvedToken: Token | undefined;
             const result = await pollUntil({
                 attempts: 12,
                 delayMs: 2000,
-                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
-                read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
-                isDone: (t) => !!t && t.approved !== zeroAddress && t.approved !== initialApproved,
+                shouldStop,
+                read: async () => {
+                    const [[current], listings] = await Promise.all([
+                        getTokens({ contractId, tokenId, invalidate: true }),
+                        getListingsArcpay(submittedToken, true),
+                    ]);
+                    if (shouldStop()) return;
+                    if (current && current.approved !== zeroAddress && current.approved !== initialApproved) {
+                        approvedToken = current;
+                    }
+                    const live = listings.find(item => isArcpayListingLive(item, listingId, submittedToken));
+                    return { current, live };
+                },
+                isDone: (state) => !!state?.live,
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            if (result.value) token = result.value;
+            const refreshedToken = tokenAfterArcpayPoll(submittedToken.owner, approvedToken, result.value?.current);
+            if (refreshedToken) token = refreshedToken;
             if (result.done && result.value) {
                 try {
-                    // Get fresh listing data
-                    const arcpayListing = await getTokenListing(result.value);
+                    const arcpayListing = result.value.live;
                     if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
                     if (arcpayListing) {
                         const processedListing = await processArcpayListing(arcpayListing);
                         if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
                         if (processedListing) {
-                            listing = processedListing;
+                            listing = processedListing.listing;
+                            currency = processedListing.currency;
                         }
                     }
                 } catch(err) {
                     console.error('arcpay listing refresh failed', err);
                 }
             } else {
-                arcpayNotice = 'The change has not been confirmed yet. It may still complete.';
+                invalidateListingsCache();
+                if (!approvedToken) arcpayNotice = 'The change has not been confirmed yet. It may still complete.';
             }
         } catch(err: any) {
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
@@ -360,7 +378,7 @@
         }
     }
 
-    async function processArcpayListing(arcpayListing: AListing): Promise<Listing | null> {
+    async function processArcpayListing(arcpayListing: AListing): Promise<{ listing: Listing; currency: Currency } | null> {
         if (arcpayListing && (arcpayListing.status === 'active' || arcpayListing.status === 'pending')) {
             let c = await getCurrency(Number(arcpayListing.currency));
             
@@ -422,7 +440,7 @@
                 baseListing.sales = mappedSales;
                 baseListing.auctions = mappedAuctions;
 
-                return baseListing;
+                return { listing: baseListing, currency: c };
             }
         }
         return null;
