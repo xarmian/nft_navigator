@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Currency, Listing, Metadata, Token } from '$lib/data/types';
+    import { toAtomicPrice } from '$lib/utils/atomicPrice';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
@@ -54,6 +55,7 @@
     let latestToken: Token | undefined;
 
     let salePrice: number | null = null;
+    let invalidPrice = false;
 
     $: imageUrl = (token && token.metadataURI) ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token?.metadata?.image ?? '';
 
@@ -71,6 +73,23 @@
     onMount(() => { const unsubscribe = gate.subscribe(busy => { inFlight = busy; }); return () => { destroyed = true; stopRun(); unsubscribe(); }; });
 
 
+    function validatePrice() {
+        try {
+            if (!listingCurrency) throw new Error('Currency details are unavailable. Please try again.');
+            return toAtomicPrice(salePrice ?? NaN, listingCurrency.decimals);
+        } catch (err) {
+            invalidPrice = true;
+            sendingError = err instanceof Error ? err.message : 'Enter a valid price.';
+            sendingView = SendingView.Error;
+        }
+    }
+
+    function confirmPrice() {
+        if (salePrice != null && salePrice !== 0 && validatePrice() !== undefined) {
+            sendingView = SendingView.Confirm;
+        }
+    }
+
     async function listToken() {
         const abandonKey = 'list:' + token.contractId + '-' + token.tokenId;
         const ticket = gate.tryStart(abandonKey);
@@ -85,8 +104,8 @@
             let resp;
             const doDelete = (salePrice??0) === 0 && listing;
 
-            // multiply salePrice by 10^(listingCurrency.decimals) and represent as string
-            const salePriceAU = ((salePrice??0) * Math.pow(10, (listingCurrency?.decimals??0))).toString();
+            const salePriceAU = doDelete ? '0' : validatePrice();
+            if (salePriceAU === undefined) return;
 
             if (doDelete && listing) {
                 // delete listing
@@ -250,7 +269,8 @@
     function reset() {
         stopRun();
         sendingError = '';
-        sendingView = SendingView.Confirm;
+        sendingView = invalidPrice ? SendingView.Presend : SendingView.Confirm;
+        invalidPrice = false;
     }
 
     function close() {
@@ -297,7 +317,7 @@
                 </div>
                 <div class="flex flex-row justify-between mt-4 space-x-2">
                     <button on:click={() => showModal = false} class="w-52 h-10 bg-blue-500 text-white rounded-md">Cancel</button>
-                    <button on:click={() => { if ((salePrice??0) > 0) sendingView = SendingView.Confirm; }} class="w-52 h-10 bg-blue-500 text-white rounded-md {(salePrice??0) <= 0 ? 'bg-gray-400 cursor-default' : ''}">Next</button>
+                    <button on:click={confirmPrice} class="w-52 h-10 bg-blue-500 text-white rounded-md {(salePrice??0) <= 0 ? 'bg-gray-400 cursor-default' : ''}">Next</button>
                 </div>
                 {#if listing}
                     <div class="flex justify-center mt-4">
