@@ -42,9 +42,8 @@ export function filterRankingTokens<T extends RankableToken>(
 }
 
 /**
- * Whether the full Ranking list belongs to the collection on screen. The page component is
- * reused when navigation moves to another collection, so a list loaded for one collection
- * must not count as loaded for the next.
+ * Whether the full Ranking list has been loaded for the collection on screen. Each collection
+ * gets its own view, which starts with nothing loaded (null).
  */
 export function isRankingLoadedFor(
 	loadedFor: string | null,
@@ -69,8 +68,8 @@ export function shouldStartRankingLoad(state: {
 }
 
 /**
- * Whether a finished full-list load may be kept: only while the page still shows the
- * collection it was started for.
+ * Whether a finished full-list load may be kept: only when it was started for the collection
+ * the view shows.
  */
 export function acceptRankingLoad(state: {
 	requestedFor: string;
@@ -82,8 +81,8 @@ export function acceptRankingLoad(state: {
 /**
  * The list the Ranking tab renders. Once the full collection is loaded, Ranking renders
  * its own list, filtered locally, so whatever a search, clear or Load more writes to the
- * shared paged list cannot shrink it. Before that, or when the full list belongs to
- * another collection, it shows the shared list.
+ * shared paged list cannot shrink it. Until the full list is loaded for this collection,
+ * it shows the shared list.
  */
 export function rankingViewTokens<T extends RankableToken>(state: {
 	rankingLoadedFor: string | null;
