@@ -11,11 +11,12 @@ function collection(metadata: string, title?: string) {
 	};
 }
 
-test('collectionTitle prefers a nonempty Highforge title and cleans only metadata names', () => {
+test('collectionTitle uses the Highforge title as the card does and cleans only metadata names', () => {
 	const metadata = '{"name":"1Fox#1#2"}';
 	assert.equal(collectionTitle(collection(metadata, 'Dogs #1')), 'Dogs #1');
 	assert.equal(collectionTitle(collection(metadata)), 'Fox2');
-	assert.equal(collectionTitle(collection(metadata, '')), 'Fox2');
+	// The card shows an empty Highforge title as blank, so the sort treats it as untitled.
+	assert.equal(collectionTitle(collection(metadata, '')), '');
 });
 
 test('collectionTitle returns an empty string for missing or invalid token names', () => {

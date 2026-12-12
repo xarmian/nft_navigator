@@ -5,8 +5,9 @@ type SortableCollection = Partial<
 >;
 
 export function collectionTitle(c: Pick<Collection, 'highforgeData' | 'firstToken'>): string {
+	// Same precedence as the card: a Highforge title, even an empty one, wins over the metadata name.
 	const title = c.highforgeData?.title;
-	if (typeof title === 'string' && title.length > 0) return title;
+	if (title !== null && title !== undefined) return typeof title === 'string' ? title : '';
 
 	const metadata = c.firstToken?.metadata;
 	if (!metadata) return '';
