@@ -3,12 +3,13 @@
     import TokenName from '$lib/component/ui/TokenName.svelte';
     import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
+    import { clampMenuShift } from '$lib/utils/menuPlacement';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from 'avm-wallet-svelte';
 	import SendTokenModal from './SendTokenModal.svelte';
 	import { goto } from '$app/navigation';
 	import { getCurrency } from '$lib/utils/currency';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import algosdk from 'algosdk';
 	import { getTokenImageUrl } from '$lib/utils/functions';
     import { getTokens, indexerBaseURL, reformatTokenName } from '$lib/utils/indexer';
@@ -44,6 +45,7 @@
     let hidden = false;
     let showMenu = false;
     let menuRef: HTMLElement | null = null;
+    let menuShift = 0;
 	let windowDefined = false;
     let waitingForConfirmationModal = false;
     let arcpayNotice: string | null = null;
@@ -55,6 +57,24 @@
 
     $: currency = null as Currency | null;
     $: isBid = isArcpayBid(listing);
+
+    async function positionMenu() {
+        menuShift = 0;
+        await tick();
+        if (!showMenu || !menuRef) return;
+        const rect = menuRef.getBoundingClientRect();
+        menuShift = clampMenuShift(rect.left, rect.width, window.innerWidth);
+    }
+
+    $: if (browser) {
+        if (showMenu && menuRef) {
+            positionMenu();
+            window.addEventListener('resize', positionMenu);
+        } else {
+            menuShift = 0;
+            window.removeEventListener('resize', positionMenu);
+        }
+    }
 
     function toggleMenu() {
         showMenu = !showMenu;
@@ -127,6 +147,7 @@
     onDestroy(() => {
         arcpayRun++;
         if (windowDefined && document) {
+            window.removeEventListener('resize', positionMenu);
             document.removeEventListener('click', handleClickOutside);
         }
     });
@@ -836,7 +857,8 @@
                      on:mousedown|stopPropagation|preventDefault
                      on:mouseup|stopPropagation|preventDefault
                      aria-label="Close menu overlay"></div>
-                <div class="absolute top-12 right-2 w-56 bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-xl border border-white/10 z-[20] overflow-hidden"
+                <div class="absolute top-12 right-2 w-56 max-w-[calc(100vw-16px)] bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-xl border border-white/10 z-[20] overflow-hidden"
+                     style:transform={menuShift ? `translateX(${menuShift}px)` : undefined}
                      bind:this={menuRef}
                      role="menu"
                      tabindex="0"
