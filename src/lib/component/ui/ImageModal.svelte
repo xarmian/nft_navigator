@@ -38,7 +38,6 @@
     });
 </script>
 
-<!-- svelte-ignore a11y-click-events-have-key-events -->
 <dialog
     class="modal-container bg-transparent p-0 m-0 max-w-none w-screen h-screen backdrop:bg-black/80"
     bind:this={dialog}

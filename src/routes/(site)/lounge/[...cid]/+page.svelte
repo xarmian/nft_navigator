@@ -423,7 +423,7 @@
                 </TabItem>
                 <TabItem defaultClass="hidden" activeClasses="p-4 text-primary-600 bg-white rounded-t-lg dark:bg-slate-700 dark:text-primary-400">
                     <svelte:fragment slot="title">
-                        <i class="fas fa-gear">
+                        <i class="fas fa-gear"></i>
                     </svelte:fragment>
                     <div class="flex flex-col relative h-full -mt-3">
                         <div class="flex flex-col my-2 mx-1 mb-12 overflow-auto relative border-t-2 border-slate-200 dark:border-slate-400">
