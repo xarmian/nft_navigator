@@ -55,13 +55,24 @@ export function findConfirmedListing(listings: IndexedListing[], submitted: Subm
 }
 
 export function classifyListing(
-	approval: ReturnType<typeof classifyTarget>,
+	approvals: readonly ReturnType<typeof classifyTarget>[],
 	matched: boolean,
 	pollFinished: boolean
 ) {
-	if (approval === 'unexpected') return 'unexpected';
-	if (matched || (pollFinished && approval === 'confirmed')) return 'confirmed';
-	return 'pending';
+	if (matched) return 'confirmed';
+	if (!pollFinished) return 'pending';
+	if (approvals.at(-1) === 'unexpected') return 'unexpected';
+	return approvals.includes('confirmed') ? 'confirmed' : 'pending';
+}
+
+export function tokenForConfirmedListing(
+	submitted: Token,
+	refreshed: Token | undefined,
+	expected: string
+): Token {
+	if (refreshed?.approved === expected) return refreshed;
+	// Listing and approval are in the same group, even when the token index is behind.
+	return { ...(refreshed ?? submitted), approved: expected, marketData: null };
 }
 
 export function isArcpayListingLive(

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Currency, Listing, Metadata, Token } from '$lib/data/types';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
-    import { classifyListing, findConfirmedListing } from '$lib/utils/listingConfirm';
+    import { classifyListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
     import { getListings } from '$lib/utils/mimir';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
@@ -109,7 +109,8 @@
             const doDelete = cancelling;
             const listingAtSubmit = listing;
             let salePriceAU: string | undefined;
-            const { contractId, tokenId } = token;
+            const submittedToken = token;
+            const { contractId, tokenId } = submittedToken;
             const seller = fromAddr;
 
             if (doDelete) {
@@ -212,7 +213,7 @@
             submitted = true;
             sendingView = SendingView.Waiting;
             let refreshedToken: Token | undefined;
-            let approval: ReturnType<typeof classifyTarget> = 'pending';
+            const approvals: ReturnType<typeof classifyTarget>[] = [];
             const result = await pollUntil({
                 read: async () => {
                     const [[current], listings] = await Promise.all([
@@ -220,16 +221,16 @@
                         doDelete ? [] : getListings({ collectionId: contractId, tokenId, active: true }),
                     ]);
                     if (shouldStop()) return;
-                    if (current) refreshedToken = current;
-                    // Keep an observed approval while waiting for the listings index to catch up.
-                    const change = classifyTarget(initialApproved, current?.approved, expectedApproved);
-                    if (change !== 'pending') approval = change;
+                    if (current) {
+                        refreshedToken = current;
+                        if (!doDelete) approvals.push(classifyTarget(initialApproved, current.approved, expectedApproved));
+                    }
                     const matched = !!submittedListing && !!findConfirmedListing(listings, submittedListing);
-                    return { current, approval, matched };
+                    return { current, matched };
                 },
                 isDone: (state) => !!state && (doDelete
                     ? !!state.current && state.current.approved !== initialApproved
-                    : classifyListing(state.approval, state.matched, false) !== 'pending'),
+                    : classifyListing(approvals, state.matched, false) === 'confirmed'),
                 attempts: 30,
                 delayMs: 1000,
                 shouldStop,
@@ -238,7 +239,7 @@
 
             const classification = doDelete
                 ? classifyTarget(initialApproved, result.value?.current?.approved, expectedApproved)
-                : classifyListing(result.value?.approval ?? 'pending', !!result.value?.matched, true);
+                : classifyListing(approvals, !!result.value?.matched, true);
             if (classification === 'confirmed' && afterAbandon) {
                 sendingView = SendingView.Pending;
                 return;
@@ -252,8 +253,8 @@
                 sendingView = SendingView.Error;
                 return;
             }
-            latestToken = refreshedToken;
-            if (!destroyed && refreshedToken) token = refreshedToken;
+            latestToken = doDelete ? refreshedToken : tokenForConfirmedListing(submittedToken, refreshedToken, expectedApproved);
+            if (!destroyed && latestToken) token = latestToken;
             sendingView = SendingView.Updating;
 
             // wait 5 seconds for indexer to update
@@ -309,7 +310,6 @@
         stopRun();
         showModal = false;
         sendingError = '';
-        sendingView = SendingView.Confirm;
     }
 
     function afterClose() {
@@ -317,7 +317,7 @@
         if (stoppedWaiting) toast.push(stopSummary({ landed: 0, total: 1, promptOpen: true, doneWord: 'done' }), { duration: 12000 });
         console.log('afterClose');
         if (sendingView === SendingView.Listed) {
-            onAfterSend(token);
+            onAfterSend(latestToken ?? token);
         }
         reset();
         onClose();

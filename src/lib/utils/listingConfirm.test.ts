@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { classifyTarget } from './txFlow.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { findConfirmedListing, classifyListing, isArcpayListingLive } from './listingConfirm.ts';
+import * as confirmation from './listingConfirm.ts';
+
+const { findConfirmedListing, classifyListing, tokenForConfirmedListing, isArcpayListingLive } =
+	confirmation;
 
 const submitted = {
 	collectionId: 15,
@@ -30,7 +33,7 @@ const approved = classifyTarget('initial', 'market', 'market');
 test('a new listing in the first valid round confirms a re-price with unchanged approval', () => {
 	const match = findConfirmedListing([{ ...listing, price: 1 }, listing], submitted);
 	assert.equal(match, listing);
-	assert.equal(classifyListing(unchanged, !!match, false), 'confirmed');
+	assert.equal(classifyListing([unchanged], !!match, false), 'confirmed');
 });
 
 test('string fields match a later listing without losing atomic precision', () => {
@@ -86,30 +89,100 @@ test('missing or malformed fields cannot confirm a listing', () => {
 	assert.equal(findConfirmedListing([listing], { ...submitted, firstRound: NaN }), undefined);
 });
 
-test('an unexpected approval takes precedence over a listing match', () => {
-	const unexpected = classifyTarget('initial', 'other', 'market');
-	assert.equal(classifyListing(unexpected, true, false), 'unexpected');
-	assert.equal(classifyListing(unexpected, false, true), 'unexpected');
+const unexpected = classifyTarget('initial', 'other', 'market');
+const initial = classifyTarget('initial', 'initial', 'market');
+
+test('an unexpected approval can be followed by marketplace approval', () => {
+	assert.equal(classifyListing([unexpected], false, false), 'pending');
+	assert.equal(classifyListing([unexpected, approved], false, true), 'confirmed');
+});
+
+test('an exact match after an unexpected approval confirms immediately', () => {
+	assert.equal(classifyListing([unexpected, initial], true, false), 'confirmed');
+});
+
+test('only the last successful read can establish an unexpected approval', () => {
+	assert.equal(classifyListing([initial, unexpected], false, true), 'unexpected');
+	assert.equal(classifyListing([unexpected, initial], false, true), 'pending');
+});
+
+test('an exact match wins over an unexpected approval in the same read', () => {
+	assert.equal(classifyListing([unexpected], true, false), 'confirmed');
+	assert.equal(classifyListing([unexpected], true, true), 'confirmed');
+});
+
+test('marketplace approval still counts after a stale read', () => {
+	assert.equal(classifyListing([approved, initial], false, true), 'confirmed');
 });
 
 test('a first listing can confirm before approval is indexed', () => {
-	assert.equal(
-		classifyListing(classifyTarget('initial', 'initial', 'market'), true, false),
-		'confirmed'
-	);
+	assert.equal(classifyListing([initial], true, false), 'confirmed');
 });
 
 test('approval alone confirms only after polling for a listing finishes', () => {
-	assert.equal(classifyListing(approved, false, false), 'pending');
-	assert.equal(classifyListing(approved, false, true), 'confirmed');
+	assert.equal(classifyListing([approved], false, false), 'pending');
+	assert.equal(classifyListing([approved], false, true), 'confirmed');
 });
 
 test('no listing and no approval change stay pending', () => {
 	assert.equal(findConfirmedListing([], submitted), undefined);
-	assert.equal(classifyListing(unchanged, false, true), 'pending');
+	assert.equal(classifyListing([unchanged], false, true), 'pending');
 });
 
 const token = { contractId: 15, tokenId: '7' };
+const submittedToken = {
+	...token,
+	owner: 'seller',
+	approved: 'initial',
+	mintRound: 100,
+	metadataURI: '',
+	rank: null,
+	isBurned: '0',
+	marketData: {
+		...listing,
+		tokenId: '7',
+		transactionId: 'old',
+		mpListingId: 1,
+		createTimestamp: 0,
+		sales: null,
+		auctions: null,
+		source: null,
+		type: 'sale'
+	}
+};
+
+test('a confirmed listing replaces stale approval while keeping refreshed token fields', () => {
+	const refreshed = { ...submittedToken, rank: 2 };
+	assert.deepEqual(tokenForConfirmedListing(submittedToken, refreshed, 'market'), {
+		...refreshed,
+		approved: 'market',
+		marketData: null
+	});
+	assert.equal(refreshed.approved, 'initial');
+});
+
+test('a confirmed listing uses the submitted token when token reads are empty', () => {
+	assert.deepEqual(tokenForConfirmedListing(submittedToken, undefined, 'market'), {
+		...submittedToken,
+		approved: 'market',
+		marketData: null
+	});
+});
+
+test('a confirmed listing preserves a token with current approval', () => {
+	const current = { ...submittedToken, approved: 'market' };
+	assert.equal(tokenForConfirmedListing(submittedToken, current, 'market'), current);
+});
+
+test('an exact listing corrects even an unexpected approval', () => {
+	const other = { ...submittedToken, approved: 'other' };
+	assert.deepEqual(tokenForConfirmedListing(submittedToken, other, 'market'), {
+		...other,
+		approved: 'market',
+		marketData: null
+	});
+});
+
 const arcpay = { asset_id: '15/7', id: 'listing-1', status: 'active' };
 
 test('Arcpay confirms the exact active listing ID for this token', () => {
