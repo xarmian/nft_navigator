@@ -31,10 +31,10 @@
 		let pathPieces = value.url.pathname.split('/');
 		currentPath = pathPieces[1];
 
-		// this is a hack to allow routing from collection page directly to analytics page for the colleciton
 		if (currentPath == 'collection') {
-			extensionRoute = '/' + pathPieces[1] + '/' + pathPieces[2];
-			extensionRouteLounge = '/' + pathPieces[2];
+			const id = pathPieces[2];
+			extensionRoute = id ? `/collection/${id}` : '';
+			extensionRouteLounge = id ? `/${id}` : '';
 		}
 	});
 

@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getMessages, postMessage, getMessage, saveAction, getAction, storeMessageImage } from '$lib/supabase-server';
 import { verifyToken } from 'avm-wallet-svelte';
+import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
 import { error } from '@sveltejs/kit';
 import { v4 as uuidv4 } from 'uuid';
@@ -21,12 +22,7 @@ export const GET: RequestHandler = async ({ params, cookies, url }) => {
     const token = cookies.get(`avm-wallet-token-${walletId}`);
 
     // Validate user's wallet token
-    let isValid = false;
-    try {
-        isValid = (walletId && token) ? await verifyToken(walletId, token) : false;
-    } catch (e) {
-        console.error(e);
-    }
+    const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     // Validate user can access collection
     const ownsToken = (walletId && cid) ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
@@ -53,7 +49,7 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
     const token = cookies.get(`avm-wallet-token-${walletId}`);
 
     // Validate user's wallet token
-    const isValid = (walletId && token) ? await verifyToken(walletId, token) : false;
+    const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     // Validate user can access collection
     const ownsToken = (walletId && cid) ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;

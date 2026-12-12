@@ -16,16 +16,17 @@ export function classifyTokenLookup(ok: boolean, body: unknown, tokenId: string)
 	return match ? 'found' : 'missing';
 }
 
-/**
- * Whether a token query may be answered from the cached tokens of a collection.
- * The cache holds tokens of every owner, so a query for one owner must not use it:
- * the result decides what that owner may read and post.
- */
-export function canUseCollectionCache(params: {
+type CollectionQuery = {
 	contractId?: string | number;
 	tokenId?: string;
 	owner?: string;
 	invalidate?: boolean;
-}): boolean {
-	return Boolean(params.contractId && !params.tokenId && !params.owner && !params.invalidate);
+};
+
+export function isWholeCollectionQuery(params: CollectionQuery): boolean {
+	return Boolean(params.contractId && !params.tokenId && !params.owner);
+}
+
+export function canUseCollectionCache(params: CollectionQuery): boolean {
+	return isWholeCollectionQuery(params) && !params.invalidate;
 }

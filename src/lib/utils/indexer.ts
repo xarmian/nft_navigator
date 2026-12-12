@@ -5,7 +5,7 @@ import voiGames from '$lib/data/voiGames.json';
 import { getCurrency } from './currency';
 import { getNFD } from './nfd';
 import { resolveEnvoiToken } from './envoi';
-import { canUseCollectionCache, classifyTokenLookup } from './tokenLookup';
+import { canUseCollectionCache, classifyTokenLookup, isWholeCollectionQuery } from './tokenLookup';
 
 //export const indexerBaseURL = "https://arc72-idx.nftnavigator.xyz/nft-indexer/v1";
 //export const indexerBaseURL = "http://localhost:3000/nft-indexer/v1";
@@ -275,7 +275,7 @@ async function processTokenResponse(data: ITokenResponse, params: getTokensParam
         };
     });
 
-    if (params.contractId && !params.tokenId) {
+    if (isWholeCollectionQuery(params)) {
         // token ranks
         tokens = await populateTokenRanking(Number(params.contractId), tokens, params.fetch!);
         const tokenMap = get(tokenStore);

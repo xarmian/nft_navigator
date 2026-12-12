@@ -1,6 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { getMessages, postMessage, postComment, getMessage, saveAction, postReaction, postPollVote, storeMessageImage, getAction } from '$lib/supabase-server';
 import { verifyToken } from 'avm-wallet-svelte';
+import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
 import { readLoungeMessages } from '$lib/utils/loungeFeed';
 import { error, redirect } from '@sveltejs/kit';
@@ -9,11 +10,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 export const load: PageServerLoad = async ({ params, cookies }) => {
   const [cid, messageId = null] = params.cid.split('/');
-  if (cid === '') redirect(307, '/lounge/all');
+  if (cid === '' || cid === 'undefined') redirect(307, '/lounge/all');
 
-  if (cid === 'undefined' || cid === undefined) return {
-    server_data: { collectionId: cid, messages: [], nfds: [] },
-  }
   const limit = 100;
 
   // get token from cookie avm-wallet-token
@@ -21,12 +19,7 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
   const token = cookies.get(`avm-wallet-token-${walletId}`);
 
   // validate user's wallet token
-  let isValid = false;
-  try {
-    isValid = (walletId && token) ? await verifyToken(walletId,token) : false;
-  } catch (e) {
-    console.log(e);
-  }
+  const isValid = await isWalletVerified(walletId, token, verifyToken);
 
   const messages = await readLoungeMessages(
     { cid, messageId, walletId, isValid, limit },
@@ -48,7 +41,7 @@ export const actions = {
     const token = cookies.get(`avm-wallet-token-${walletId}`);
 
     // validate user's wallet token
-    const isValid = (walletId && token) ? await verifyToken(walletId,token) : false;
+    const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     // validate user can access collection
     const ownsToken = (walletId && cid) ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
@@ -124,7 +117,7 @@ export const actions = {
     const token = cookies.get(`avm-wallet-token-${walletId}`);
 
     // validate user's wallet token
-    const isValid = (walletId && token) ? await verifyToken(walletId,token) : false;
+    const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     const message = await getMessage(messageId);
     const cid = message?.collectionId;
@@ -173,7 +166,7 @@ export const actions = {
     const token = cookies.get(`avm-wallet-token-${walletId}`);
 
     // validate user's wallet token
-    const isValid = (walletId && token) ? await verifyToken(walletId,token) : false;
+    const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     const message = await getMessage(messageId);
     const cid = message?.collectionId;
@@ -215,7 +208,7 @@ export const actions = {
     const token = cookies.get(`avm-wallet-token-${walletId}`);
 
     // validate user's wallet token
-    const isValid = (walletId && token) ? await verifyToken(walletId,token) : false;
+    const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     const message = await getMessage(messageId);
     const cid = message?.collectionId;
