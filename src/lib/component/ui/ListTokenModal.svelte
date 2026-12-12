@@ -3,6 +3,8 @@
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
     import { exactTokenId } from '$lib/utils/tokenId';
     import { classifyListing, confirmsListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
+    import { planListing } from '$lib/utils/openListings';
+    import { buildMarketplaceDeletes, decodeTransactions, openListingIds, prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import { getListings } from '$lib/utils/mimir';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
@@ -39,6 +41,7 @@
         Error: "error",
         Listed: "listed",
         Deleted: "deleted",
+        Cleared: "cleared",
     } as const;
 
     let sendingView: typeof SendingView[keyof typeof SendingView] = SendingView.Presend;
@@ -59,6 +62,8 @@
 
     let salePrice: number | null = null;
     let cancelling = false;
+    let clearing = false;
+    let listingsRemain = false;
     let returnToPriceEntry = false;
 
     $: imageUrl = (token && token.metadataURI) ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token?.metadata?.image ?? '';
@@ -121,7 +126,9 @@
         const shouldStop = () => myRun !== run || !gate.isCurrent(ticket);
         try {
             sendingView = SendingView.Sending;
-            let resp;
+            clearing = false;
+            let decodedTxns: algosdk.Transaction[];
+            let deletedIds: bigint[] = [];
             const doDelete = cancelling;
             const listingAtSubmit = listing;
             let salePriceAU: string | undefined;
@@ -137,23 +144,43 @@
                     return;
                 }
 
-                const opts = {
-                    acc: {
-                        addr: fromAddr,
-                        sk: new Uint8Array(0),
-                    },
-                    formatBytes: false,
-                    simulate: true,
+                const cancel = await prepareMarketplaceCancel(submittedToken, seller);
+                if (shouldStop()) return;
+                if (cancel) {
+                    decodedTxns = cancel.txns;
+                } else {
+                    const opts = {
+                        acc: { addr: seller, sk: new Uint8Array(0) },
+                        formatBytes: false,
+                        simulate: true,
+                    };
+                    const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
+                    // Keep token IDs as bigint at runtime despite ulujs's number types for approve and list.
+                    const resp = await ctc.arc72_approve(zeroAddress, exactTokenId(tokenId) as unknown as number, true, true);
+                    if (shouldStop()) return;
+                    if (!resp || !resp.success) {
+                        sendingError = typeof resp?.error === 'string' && resp.error.trim() ? resp.error : 'Could not prepare the transaction.';
+                        sendingView = SendingView.Error;
+                        return;
+                    }
+                    decodedTxns = decodeTransactions(resp.txns);
                 }
-
-                const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
-                // Keep token IDs as bigint at runtime despite ulujs's number types for approve and list.
-                resp = await ctc.arc72_approve(zeroAddress, exactTokenId(tokenId) as unknown as number, true, true);
-                if (myRun !== run || !gate.isCurrent(ticket)) return;
             }
             else {
-                salePriceAU = validatePrice();
-                if (salePriceAU === undefined) return;
+                const price = validatePrice();
+                if (price === undefined) return;
+                salePriceAU = price;
+
+                let ids: bigint[];
+                try {
+                    ids = await openListingIds(submittedToken, seller, AbortSignal.timeout(15000));
+                } catch {
+                    if (shouldStop()) return;
+                    sendingError = 'Your existing listings for this token could not be checked, so nothing was sent to your wallet. Please try again.';
+                    sendingView = SendingView.Error;
+                    return;
+                }
+                if (shouldStop()) return;
 
                 const enforceRoyalties = shouldEnforceRoyalties(contractId, [TOKEN_NAUT_VOI_STAKING]);
                 const listingToken: NFTIndexerTokenI = {
@@ -166,49 +193,41 @@
                     approved: submittedToken.approved,
                 };
 
-                resp = await mp.list(
-                    fromAddr, // string
-                    listingToken,
-                    salePriceAU, // string (AU) (ex "10000000000")
-                    listingCurrency, // ARC200IndexerToken
-                    {
-                        algodClient, 
-                        indexerClient: algodIndexer,  
-                        paymentTokenId: 0, // number
-                        wrappedNetworkTokenId: TOKEN_WVOI2, // number 
-                        mpContractId: ctcInfoMp206, // number 
-                        extraTxns: [], // extra transaction to include before listing txn (optional)
-                        enforceRoyalties, // include royalty payout in listing (optional, default=false)
-                        skipEnsure: true, // skip ensure (optional, default=false)
-                        listingsToDelete: listingAtSubmit ? [listingAtSubmit as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
-                    }
-                );
-                if (myRun !== run || !gate.isCurrent(ticket)) return;
+                const plan = await planListing({
+                    ids,
+                    buildListing: batch => mp.list(seller, listingToken, price, listingCurrency, {
+                        algodClient,
+                        indexerClient: algodIndexer,
+                        paymentTokenId: 0,
+                        wrappedNetworkTokenId: TOKEN_WVOI2,
+                        mpContractId: ctcInfoMp206,
+                        extraTxns: [],
+                        enforceRoyalties,
+                        skipEnsure: true,
+                        // ulujs reads only the ID and its note, but declares full numeric listing records.
+                        listingsToDelete: batch.map(id => ({ mpListingId: id, listId: id })) as unknown as NFTIndexerListingI[],
+                    }),
+                    buildDeletes: batch => buildMarketplaceDeletes(submittedToken, seller, batch),
+                });
+                if (shouldStop()) return;
+                if (plan.kind === 'error') {
+                    sendingError = plan.error;
+                    sendingView = SendingView.Error;
+                    return;
+                }
+                clearing = plan.kind === 'clear';
+                deletedIds = plan.deletedIds;
+                listingsRemain = deletedIds.length < ids.length;
+                decodedTxns = decodeTransactions(plan.txns);
             }
 
-            if (!resp || !resp.success) {
-                sendingError = typeof resp?.error === 'string' && resp.error.trim() ? resp.error : 'Could not prepare the transaction.';
-                sendingView = SendingView.Error;
-                return;
-            }
-
-            const txnsForSigning = resp.txns;
-            const decodedTxns: algosdk.Transaction[] = [];
-
-            // base64 decode signed transactions
-            for (let i = 0; i < txnsForSigning.length; i++) {
-                const bytes = Buffer.from(txnsForSigning[i],'base64');
-                let tx = algosdk.decodeUnsignedTransaction(bytes);
-                transactionId = tx.txID();
-                decodedTxns.push(tx);
-            }
-
+            transactionId = decodedTxns[decodedTxns.length - 1].txID();
             const initialApproved = submittedToken.approved;
             const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
-            const submittedListing = salePriceAU === undefined ? null : {
+            const submittedListing = clearing || salePriceAU === undefined ? null : {
                 collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
                 price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
-                replacedListingId: listingAtSubmit?.mpContractId === ctcInfoMp206 ? listingAtSubmit.mpListingId : undefined,
+                replacedListingIds: deletedIds,
             };
             walletOpen = true;
             const status = await signAndSendTransactions([decodedTxns]);
@@ -221,6 +240,20 @@
             }
             submitted = true;
             sendingView = SendingView.Waiting;
+            if (clearing) {
+                const result = await pollUntil({
+                    read: () => openListingIds(submittedToken, seller, AbortSignal.timeout(15000)),
+                    isDone: ids => !deletedIds.some(id => ids.includes(id)),
+                    attempts: 30,
+                    delayMs: 1000,
+                    shouldStop,
+                });
+                if (shouldStop()) return;
+                if (result.done && result.value?.length) listingsRemain = true;
+                sendingView = result.done ? SendingView.Cleared : SendingView.Pending;
+                return;
+            }
+
             let refreshedToken: Token | undefined;
             const approvals: ReturnType<typeof classifyTarget>[] = [];
             const result = await pollUntil({
@@ -412,7 +445,7 @@
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l1.414-1.414C2.56 15.88 1.5 14.02 1.5 12H4c0 1.116.224 2.195.668 3.207l1.414-1.414zM12 20c-3.042 0-5.824-1.135-7.938-3l1.414-1.414C9.12 16.56 10.98 15.5 13 15.5V18c-1.116 0-2.195.224-3.207.668l-1.414-1.414A7.962 7.962 0 0112 20zm5.291-6H12v-2h5.291l1.414 1.414-1.414 1.414zM12 4c3.042 0 5.824 1.135 7.938 3l-1.414 1.414C14.88 7.44 13.02 6.5 11 6.5V4c1.116 0 2.195.224 3.207.668l1.414-1.414A7.962 7.962 0 0012 4zm-5.291 6H12V8H6.709l-1.414 1.414L6.709 11zM12 12c-1.116 0-2.195-.224-3.207-.668l-1.414 1.414A7.962 7.962 0 0012 12zm0-8c1.116 0 2.195.224 3.207.668l1.414-1.414A7.962 7.962 0 0012 4zm0 16c-3.042 0-5.824-1.135-7.938-3l1.414-1.414C7.44 16.88 6.5 15.02 6.5 13H4c0 1.116.224 2.195.668 3.207l1.414-1.414A7.962 7.962 0 0112 20zm5.291-6H12v-2h5.291l1.414 1.414-1.414 1.414z"></path>
                         </svg>
                     </div>
-                    <div class="mt-2 text-gray-400">Please sign the transaction in your wallet.</div>
+                    <div class="mt-2 text-gray-400">Please sign the transaction in your wallet.{clearing ? ' It removes old listings first.' : ''}</div>
                     <div class="flex flex-col items-center mt-4">
                         <button on:click={reset} class="w-64 h-10 bg-blue-500 text-white rounded-md">Cancel</button>
                     </div>
@@ -453,6 +486,22 @@
                     </div>
                     <div class="flex flex-row items-center mt-4 space-x-4">
                         <button on:click={close} class="w-64 h-10 bg-blue-500 text-white rounded-md">Close</button>
+                    </div>
+                </div>
+            {:else if sendingView === 'cleared'}
+                <div class="flex flex-col items-center m-2">
+                    <div class="text-xl font-bold">Older Listings Removed</div>
+                    <div class="mt-2 text-gray-400">
+                        This token had more old listings than one transaction can replace.
+                        {listingsRemain ? 'Some old listings have been removed' : 'They have been removed'}, but the token is not listed at the new price yet. Press List Again to continue.
+                    </div>
+                    <div class="mt-2 text-gray-400 flex flex-col">
+                        <div class="font-bold">Transaction ID</div>
+                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline text-blue-500 hover:text-blue-600">{transactionId}</a>
+                    </div>
+                    <div class="flex flex-row items-center mt-4 space-x-4">
+                        <button on:click={confirmPrice} class="w-52 h-10 bg-blue-500 text-white rounded-md">List Again</button>
+                        <button on:click={close} class="w-52 h-10 bg-blue-500 text-white rounded-md">Close</button>
                     </div>
                 </div>
             {:else if sendingView === 'deleted'}

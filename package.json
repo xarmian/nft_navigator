@@ -6,7 +6,7 @@
 	"module": "dist/index.js",
 	"svelte": "dist/index.js",
 	"scripts": {
-		"test": "node --test src/lib/utils/txFlow.test.ts src/lib/utils/ipfs.test.ts src/lib/utils/ipfsImageFallback.test.ts src/lib/utils/tokenId.test.ts src/lib/utils/tokenLookup.test.ts src/lib/utils/tokenSearch.test.ts src/lib/utils/tokenNumberSearch.test.ts src/lib/utils/rankingList.test.ts src/lib/utils/walletCollections.test.ts src/lib/utils/collectionTabs.test.ts src/lib/utils/atomicPrice.test.ts src/lib/utils/listingConfirm.test.ts src/lib/utils/listingMetadata.test.ts",
+		"test": "node --test src/lib/utils/txFlow.test.ts src/lib/utils/ipfs.test.ts src/lib/utils/ipfsImageFallback.test.ts src/lib/utils/tokenId.test.ts src/lib/utils/tokenLookup.test.ts src/lib/utils/tokenSearch.test.ts src/lib/utils/tokenNumberSearch.test.ts src/lib/utils/rankingList.test.ts src/lib/utils/walletCollections.test.ts src/lib/utils/collectionTabs.test.ts src/lib/utils/atomicPrice.test.ts src/lib/utils/listingConfirm.test.ts src/lib/utils/openListings.test.ts src/lib/utils/listingMetadata.test.ts",
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",

@@ -1,6 +1,8 @@
 import type { Listing as ArcpayListing } from '../arcpay';
 import type { Token } from '../data/types';
 import type { classifyTarget } from './txFlow';
+// @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
+import { unsignedInteger } from './tokenId.ts';
 
 type SubmittedListing = {
 	collectionId: number;
@@ -9,8 +11,7 @@ type SubmittedListing = {
 	mpContractId: number;
 	price: string;
 	firstRound: number;
-	/** The marketplace listing this one replaces, when it is a re-price. */
-	replacedListingId?: number;
+	replacedListingIds?: (number | string | bigint)[];
 };
 
 type IndexedListing = {
@@ -26,11 +27,6 @@ type IndexedListing = {
 	delete: object | null;
 };
 
-function unsignedInteger(value: unknown): bigint | undefined {
-	if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
-	if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
-}
-
 function sameInteger(value: number | string, expected: number | string) {
 	const parsed = unsignedInteger(value);
 	return parsed !== undefined && parsed === unsignedInteger(expected);
@@ -39,14 +35,17 @@ function sameInteger(value: number | string, expected: number | string) {
 export function findConfirmedListing(listings: IndexedListing[], submitted: SubmittedListing) {
 	const firstRound = unsignedInteger(submitted.firstRound);
 	if (firstRound === undefined || !submitted.seller) return;
-	const replaced = unsignedInteger(submitted.replacedListingId);
+	const replaced = new Set(submitted.replacedListingIds?.map(id =>
+		typeof id === 'bigint' ? id : unsignedInteger(id)
+	));
+	replaced.delete(undefined);
 
 	return listings.find((listing) => {
 		const round = unsignedInteger(listing.createRound);
 		return (
 			round !== undefined &&
 			round >= firstRound &&
-			(replaced === undefined || unsignedInteger(listing.mpListingId) !== replaced) &&
+			!replaced.has(unsignedInteger(listing.mpListingId)) &&
 			!listing.sale &&
 			!listing.delete &&
 			listing.seller === submitted.seller &&
