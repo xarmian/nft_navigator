@@ -64,10 +64,16 @@ test('a listing at the same price before the first valid round is stale', () => 
 test('the listing being replaced never confirms its own re-price', () => {
 	const old = { ...listing, mpListingId: 5 };
 	const fresh = { ...listing, mpListingId: '6' };
-	const replacing = { ...submitted, replacedListingId: 5 };
+	const replacing = { ...submitted, replacedListingIds: [5] };
 	assert.equal(findConfirmedListing([old], replacing), undefined);
 	assert.equal(findConfirmedListing([{ ...old, mpListingId: '5' }], replacing), undefined);
 	assert.equal(findConfirmedListing([old, fresh], replacing), fresh);
+});
+
+test('a same-price listing with the second replaced ID cannot confirm the new listing', () => {
+	const old = { ...listing, mpListingId: '9007199254740993' };
+	const replacing = { ...submitted, replacedListingIds: ['5', 9007199254740993n] };
+	assert.equal(findConfirmedListing([old], replacing), undefined);
 });
 
 test('a run after an abandoned request needs the exact listing to confirm', () => {

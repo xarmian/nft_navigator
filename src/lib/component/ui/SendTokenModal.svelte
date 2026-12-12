@@ -3,6 +3,8 @@
     import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
+    import { exactTokenId } from '$lib/utils/tokenId';
+    import { prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import WalletSearch from '../WalletSearch.svelte';
     import { arc72 as Contract } from 'ulujs';
     import { algodClient, algodIndexer } from '$lib/utils/algod';
@@ -217,14 +219,20 @@
                 isCurrent: () => live(),
                 sendGroup: async (groupStart, groupEnd) => {
                     const currentGroupTokens = tokens.slice(groupStart, groupEnd);
-                    const groupTransactions: algosdk.Transaction[] = [];
-                    for (let i = groupStart; i < groupEnd; i++) {
+                    const cancel = type === 'revoke' && tokens.length === 1
+                        ? await prepareMarketplaceCancel(currentGroupTokens[0], fromAddr)
+                        : null;
+                    if (!live()) return false;
+                    // The simulated cancel group already includes its fees, boxes and group ID.
+                    const groupTransactions: algosdk.Transaction[] = cancel?.txns ?? [];
+                    for (let i = groupStart; !cancel && i < groupEnd; i++) {
                         const token = tokens[i];
                         const targetAddress = targets[i];
                         const contract = new Contract(token.contractId, algodClient, algodIndexer, opts);
+                        const tokenId = exactTokenId(token.tokenId);
                         const resp = type == 'send'
-                            ? await contract.arc72_transferFrom(token.owner, targetAddress, BigInt(token.tokenId), true, true)
-                            : await contract.arc72_approve(targetAddress, Number(token.tokenId), true, true);
+                            ? await contract.arc72_transferFrom(token.owner, targetAddress, tokenId, true, true)
+                            : await contract.arc72_approve(targetAddress, tokenId as unknown as number, true, true);
                         if (!live()) return false;
                         if (!resp || !resp.success) {
                             if (live()) { sendingError = resp?.error || 'Failed to prepare transaction'; sendingView = SendingView.Error; }
@@ -253,8 +261,8 @@
                         });
                         groupTransactions.push(...tokenTxns);
                     }
-                    if (groupTransactions.length > 1) algosdk.assignGroupID(groupTransactions);
-                    if (groupTransactions.length > 1) {
+                    if (!cancel && groupTransactions.length > 1) {
+                        algosdk.assignGroupID(groupTransactions);
                         const expectedGroup = groupTransactions[0].group;
                         const allSameGroup = expectedGroup && groupTransactions.every(t => t.group && Buffer.from(t.group).equals(Buffer.from(expectedGroup)));
                         if (!allSameGroup) {
@@ -263,7 +271,7 @@
                         }
                     }
                     const currentTxIds = groupTransactions.map(txn => txn.txID());
-                    const newTransactions = currentGroupTokens.map((tk, index) => ({ tokenId: String(tk.tokenId), contractId: tk.contractId, txId: currentTxIds[index] }));
+                    const newTransactions = currentGroupTokens.map((tk, index) => ({ tokenId: String(tk.tokenId), contractId: tk.contractId, txId: cancel?.approvalTxId ?? currentTxIds[index] }));
                     if (!live()) return false;
                     walletOpen = true;
                     const status = await signAndSendTransactions([groupTransactions]);
