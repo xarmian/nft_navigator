@@ -4,15 +4,16 @@ import { postReaction, getMessage, saveAction, getAction } from '$lib/supabase-s
 import { verifyToken } from 'avm-wallet-svelte';
 import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
+import { messageHasComment, parseCommentId } from '$lib/utils/loungeIds';
 import { error } from '@sveltejs/kit';
 
 export const POST: RequestHandler = async ({ request, cookies, locals }) => {
     const data = await request.json();
     const messageId = Number(data.messageId) ?? 0;
-    const commentId = Number(data.commentId) ?? 0;
+    const commentId = parseCommentId(data.commentId);
     const reaction = data.reaction?.toString();
 
-    if (messageId === 0 || reaction === undefined) {
+    if (messageId === 0 || commentId === undefined || reaction === undefined) {
         throw error(400, 'Invalid reaction data. Please try again.');
     }
 
@@ -33,8 +34,12 @@ export const POST: RequestHandler = async ({ request, cookies, locals }) => {
         throw error(401, 'Invalid authorization token. Please re-authenticate and try again.');
     }
 
+    if (commentId !== null && !messageHasComment(message, commentId)) {
+        throw error(400, 'Invalid reaction data. Please try again.');
+    }
+
     // Post reaction to supabase
-    await postReaction(messageId, (commentId === 0 ? null : commentId), walletId, parseInt(reaction));
+    await postReaction(messageId, commentId, walletId, parseInt(reaction));
 
     const action = {
         action: 'post_reaction',
