@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Token, Collection, Listing, Currency } from '$lib/data/types';
     import TokenName from '$lib/component/ui/TokenName.svelte';
-    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
+    import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from 'avm-wallet-svelte';
@@ -54,6 +54,7 @@
     $: imageUrl = (token) ? getTokenImageUrl(token,((format == 'small') ? 480 : 0)) : '';
 
     $: currency = null as Currency | null;
+    $: isBid = isArcpayBid(listing);
 
     function toggleMenu() {
         showMenu = !showMenu;
@@ -361,6 +362,7 @@
         try {
             const { contractId, tokenId, owner: initialOwner } = purchasedToken;
             const result = await runArcpayBuy({
+                bid: isArcpayBid(purchaseListing),
                 buy: () => buyTokenArcpay(purchaseListing.transactionId),
                 read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
                 initialOwner,
@@ -596,12 +598,15 @@
 
             <!-- Permanent Sale Badge -->
             {#if listing && !listing.sale && !listing.delete}
+                {@const isDutch = listing.type === 'dutch' || listing.type === 'dutch_auction'}
                 <div class="absolute top-2 left-2 transition-opacity duration-300 {isExpanded ? 'opacity-0' : 'opacity-90'}">
                     <div class="flex items-center gap-2 bg-gradient-to-r from-purple-600/90 to-purple-800/90 rounded-lg px-3 py-1.5 shadow-lg backdrop-blur-sm">
-                        <i class="fas {listing?.type === 'dutch_auction' ? 'fa-gavel' : 'fa-tag'} text-white/90"></i>
+                        <i class="fas {listing.type === 'auction' || isDutch ? 'fa-gavel' : 'fa-tag'} text-white/90"></i>
                         <div class="flex flex-col">
                             <span class="text-white/90 text-xs font-medium">
-                                {#if listing?.type === 'dutch_auction'}
+                                {#if listing.type === 'auction'}
+                                    Auction
+                                {:else if isDutch}
                                     Reverse Auction
                                 {:else}
                                     For Sale
@@ -727,9 +732,9 @@
                                     <button on:click|stopPropagation|preventDefault={buyToken}
                                             class="flex-1 flex flex-col items-center justify-center gap-1 px-3 py-2 bg-blue-500/90 hover:bg-blue-600/90 text-white rounded-lg transition-colors backdrop-blur-sm">
                                         <div class="flex items-center gap-2">
-                                            <i class="fas fa-shopping-cart text-sm"></i>
-                                            <span class="text-sm font-medium">Buy Now</span>
-                                            {#if currency}
+                                            <i class="fas {isBid ? 'fa-gavel' : 'fa-shopping-cart'} text-sm"></i>
+                                            <span class="text-sm font-medium">{isBid ? 'Place Bid' : 'Buy Now'}</span>
+                                            {#if !isBid && currency}
                                                 <span class="text-sm font-bold">
                                                     ({(listing.price / Math.pow(10,currency.decimals)).toLocaleString()} {currency?.unitName})
                                                 </span>
@@ -901,9 +906,9 @@
                             <button on:click={buyToken}
                                     class="w-full flex flex-col gap-1 px-3 py-2 text-sm text-white/90 hover:bg-white/10 rounded-lg transition-colors">
                                 <div class="flex items-center gap-2">
-                                    <i class="fas fa-shopping-cart w-4"></i>
-                                    <span>Buy Now</span>
-                                    {#if currency}
+                                    <i class="fas {isBid ? 'fa-gavel' : 'fa-shopping-cart'} w-4"></i>
+                                    <span>{isBid ? 'Place Bid' : 'Buy Now'}</span>
+                                    {#if !isBid && currency}
                                         <span class="font-bold">
                                             ({(listing.price / Math.pow(10,currency.decimals)).toLocaleString()} {currency?.unitName})
                                         </span>
