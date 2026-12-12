@@ -1,3 +1,5 @@
+import { usableSearchResults } from './envoiResults';
+
 interface EnvoiNameResult {
     token_id?: string;
     address: string;
@@ -118,7 +120,7 @@ export async function searchEnvoi(pattern: string): Promise<EnvoiSearchResult[]>
         }
 
         const data: { results: EnvoiSearchResult[] } = await response.json();
-        return data.results;
+        return usableSearchResults<EnvoiSearchResult>(data.results);
     } catch (error) {
         // Handle AbortError specifically
         if (error instanceof DOMException && error.name === 'AbortError') {
