@@ -1,5 +1,6 @@
 import type { Token, Collection, Listing } from '$lib/data/types';
 import { getCollection, getTokensWithPagination, mimirBaseURL, getListingsWithPagination, getCollectors } from '$lib/utils/mimir';
+import { tabFromSubpage, tabTitle } from '$lib/utils/collectionTabs';
 import { getCurrency } from '$lib/utils/currency';
 import { userPreferences, recentSearch } from '../../../../../stores/collection';
 import { get } from 'svelte/store';
@@ -30,10 +31,7 @@ export const load = (async ({ params, fetch, depends }) => {
 	let initialNextToken: string | null = null;
 	let listingsNextToken: string | null = null;
 
-	let subpage = params.subpage ?? 'tokens';
-	if (subpage === null || subpage === '') {
-		subpage = 'tokens';
-	}
+	const subpage = tabFromSubpage(params.subpage);
 
 	let floor = '';
 	let ceiling = '';
@@ -282,27 +280,10 @@ export const load = (async ({ params, fetch, depends }) => {
 		});
 	}
 
-	let title = collectionName;
-	if (subpage === 'forsale') {
-		title = `For Sale | ${title}`;
-	}
-	else if (subpage === 'collectors') {
-		title = `Collectors | ${title}`;
-	}
-	else if (subpage === 'transactions') {
-		title = `Transactions | ${title}`;
-	}
-	else if (subpage === 'burned') {
-		title = `Burned Tokens | ${title}`;
-	}
-	else if (subpage === 'ranking') {
-		title = `Ranking | ${title}`;
-	}
-
 	const imageUrl = collection?.imageUrl ?? collection?.highforgeData?.coverImageURL ?? tokens[0]?.metadata?.image ?? undefined;
 
 	const pageMetaTags = {
-        title: title,
+        title: tabTitle(subpage, collectionName),
         description: tokens[0]?.metadata?.description ?? collection?.highforgeData?.description ?? undefined,
         imageUrl: getImageUrl(imageUrl ?? ''),
       };

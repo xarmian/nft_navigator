@@ -1,8 +1,7 @@
 <script lang="ts">
-	import type { PageData } from '../$types';
+	import type { PageData } from './$types';
     import type { Token, Collection, Metadata, Listing } from '$lib/data/types';
 	import { goto } from '$app/navigation';
-	import { browser } from '$app/environment';
     import { onMount, onDestroy } from 'svelte';
     import { tokenCache } from '$lib/stores/tokenCache';
     import { algodIndexer } from '$lib/utils/algod';
@@ -12,8 +11,7 @@
     import CollectionHeader from './components/CollectionHeader.svelte';
     import CollectionStats from './components/CollectionStats.svelte';
     import CollectionTabs from './components/CollectionTabs.svelte';
-    import { invalidateAll } from '$app/navigation';
-    import { isBurned, tokenFilters } from '$lib/utils/collectionTabs';
+    import { isBurned, tokenFilters, tabFromSubpage, tabNames, tabPath } from '$lib/utils/collectionTabs';
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
     import type { SearchStatus } from '$lib/utils/tokenSearch';
     import { parseTokenNumberQuery, mergeTokenIdMatch, pinTokenFirst } from '$lib/utils/tokenNumberSearch';
@@ -25,10 +23,9 @@
     // Set when this instance is destroyed; a response that arrives later must not write to the
     // shared token cache, or the next visit would start from a partial list
     let destroyed = false;
-    let subpage = data.subpage;
-    // Initialize currentView early to avoid reference errors
-    let currentView = subpage === 'forsale' ? 'forsale' : subpage === '' ? 'tokens' : subpage;
-    let previousView = currentView;
+    let currentView = tabFromSubpage(data.subpage);
+    // Clicks update the tab immediately. Committed navigations also cover Back and Forward.
+    $: currentView = tabFromSubpage(data.subpage);
     $: rawCollectors = data.rawCollectors;
     
     $: tokens = data.tokens as Token[];
@@ -47,9 +44,9 @@
     // Token id the current search matched by number; the Tokens tab shows it first
     let pinnedTokenId: string | null = null;
     let displayCount = 10;
-    $: filters = data.filters;
+    let filters: Record<string, string> = { ...data.filters };
     let searchText = '';
-    $: displayTab = subpage === 'forsale' ? 'forsale' : subpage === '' ? 'tokens' : subpage;
+    $: if (currentView) displayCount = 10;
     $: categories = data.categories;
     let wallet: any = null;
     let tabSortDirections = {
@@ -61,7 +58,7 @@
         burned: 'asc',
         mine: 'asc'
     } as Record<string, 'asc' | 'desc'>;
-    $: sortDirection = tabSortDirections[displayTab] || 'asc';
+    $: sortDirection = tabSortDirections[currentView] || 'asc';
     let mintDate: string | null = null;
     let mintDateTime: string | null = null;
 
@@ -128,24 +125,22 @@
 
     // Define views for the view switcher
     $: views = [
-        {id: 'tokens', name: 'All Tokens', count: totalTokens, sortable: true},
-        {id: 'forsale', name: 'For Sale', count: forSaleCount, sortable: true},
-        {id: 'mine', name: 'Mine', count: userTokenCount, sortable: true},
-        {id: 'ranking', name: 'Ranking', count: undefined, sortable: true},
-        {id: 'transactions', name: 'Transactions', count: undefined, sortable: true},
-        {id: 'collectors', name: 'Collectors', count: rawCollectors.length, sortable: true},
-        {id: 'burned', name: 'Burned Tokens', count: burnedTokens, sortable: true},
-        {id: 'analytics', name: 'Analytics', count: undefined, sortable: false},
-        {id: 'feed', name: 'Feed', count: undefined, sortable: true},
+        {id: 'tokens', name: tabNames.tokens, count: totalTokens, sortable: true},
+        {id: 'forsale', name: tabNames.forsale, count: forSaleCount, sortable: true},
+        {id: 'mine', name: tabNames.mine, count: userTokenCount, sortable: true},
+        {id: 'ranking', name: tabNames.ranking, count: undefined, sortable: true},
+        {id: 'transactions', name: tabNames.transactions, count: undefined, sortable: true},
+        {id: 'collectors', name: tabNames.collectors, count: rawCollectors.length, sortable: true},
+        {id: 'burned', name: tabNames.burned, count: burnedTokens, sortable: true},
+        {id: 'analytics', name: tabNames.analytics, count: undefined, sortable: false},
+        {id: 'feed', name: tabNames.feed, count: undefined, sortable: true},
     ];
 
     function setView(viewId: string) {
-        // Only proceed if actually changing views
-        if (currentView !== viewId) {
-            previousView = currentView;
-            currentView = viewId;
-            onSubpageChange(viewId);
-        }
+        const tab = tabFromSubpage(viewId);
+        if (currentView === tab) return;
+        currentView = tab;
+        void goto(tabPath(contractId, tab), { noScroll: true, keepFocus: true });
     }
 
     // Variables for pagination
@@ -259,7 +254,7 @@
     }
 
     // Helper function for sorting tokens
-    function sortTokens(tokensToSort: Token[]): Token[] {
+    function sortTokens(tokensToSort: Token[], direction: 'asc' | 'desc'): Token[] {
         if (!views.find(t => t.id === currentView)?.sortable) {
             return tokensToSort;
         }
@@ -268,7 +263,7 @@
             if (currentView === 'ranking') {
                 if (a.rank === undefined || a.rank === null) return 1;
                 if (b.rank === undefined || b.rank === null) return -1;
-                return sortDirection === 'asc' ? a.rank - b.rank : b.rank - a.rank;
+                return direction === 'asc' ? a.rank - b.rank : b.rank - a.rank;
             }
             else if (currentView === 'forsale') {
                 const aPrice = a.marketData?.price ?? Number.MAX_VALUE;
@@ -277,11 +272,11 @@
                 if (aPrice === Number.MAX_VALUE && bPrice === Number.MAX_VALUE) return 0;
                 if (aPrice === Number.MAX_VALUE) return 1;
                 if (bPrice === Number.MAX_VALUE) return -1;
-                return sortDirection === 'asc' ? aPrice - bPrice : bPrice - aPrice;
+                return direction === 'asc' ? aPrice - bPrice : bPrice - aPrice;
             } else { // Default sort by tokenId
                 const aId = Number(a.tokenId) || 0;
                 const bId = Number(b.tokenId) || 0;
-                return sortDirection === 'asc' ? aId - bId : bId - aId;
+                return direction === 'asc' ? aId - bId : bId - aId;
             }
         });
     }
@@ -384,7 +379,7 @@
         }
             
         // Apply sorting and assign final result to filteredTokens; a token found by its number stays first
-        const sorted = sortTokens(tokensToDisplay);
+        const sorted = sortTokens(tokensToDisplay, sortDirection);
         filteredTokens = currentView === 'tokens' && queryActive ? pinTokenFirst(sorted, pinnedTokenId) : sorted;
     }
 
@@ -406,78 +401,6 @@
         tokenCache.clearCollection(contractId.toString());
     });
 
-    // Update displayTab reactivity to handle subpage changes
-    $: {
-        const newTab = subpage === 'forsale' ? 'forsale' : subpage === '' ? 'tokens' : subpage;
-        if (currentView !== newTab) {
-            previousView = currentView;
-            currentView = newTab;
-            // Reset display count when changing tabs
-            displayCount = 10;
-        }
-    }
-
-    // Setup navigation listener to handle browser back/forward without full reloads
-    onMount(() => {
-        if (browser) {
-            // Listen for popstate events (back/forward navigation)
-            const handlePopState = () => {
-                const path = window.location.pathname;
-                const segments = path.split('/');
-                const newSubpage = segments[segments.length - 1] === contractId.toString() ? '' : segments[segments.length - 1];
-                
-                // Only update if the subpage actually changed
-                if (subpage !== newSubpage) {
-                    subpage = newSubpage;
-                    currentView = newSubpage === '' ? 'tokens' : newSubpage;
-                    displayCount = 10; // Reset display count
-                }
-            };
-            
-            window.addEventListener('popstate', handlePopState);
-            
-            return () => {
-                window.removeEventListener('popstate', handlePopState);
-            };
-        }
-    });
-
-    // Replace the onSubpageChange function
-    async function onSubpageChange(newPage: string | number) {
-        const targetView = newPage === 'tokens' ? '' : newPage.toString();
-        
-        // Check if the target is the same as the current state
-        if (subpage === targetView) {
-            return;
-        }
-        
-        // Update the subpage state variable
-        subpage = targetView;
-        
-        // Reset display count
-        displayCount = 10;
-        
-        // Update the URL without triggering a full navigation if in browser
-        if (browser) {
-            const newUrl = newPage === 'tokens' 
-                ? `/collection/${contractId}`
-                : `/collection/${contractId}/${newPage}`;
-            
-            // Use history.pushState to update URL without reload
-            window.history.pushState({ id: Date.now() }, '', newUrl);
-            
-            // Tell SvelteKit the URL changed, but prevent redundant data fetching
-            // by manually handling the navigation in our code
-            await invalidateAll();
-            return;
-        }
-        
-        // Fallback to regular navigation if not in browser (server-side)
-        return newPage === 'tokens' 
-            ? goto(`/collection/${contractId}`)
-            : goto(`/collection/${contractId}/${newPage}`);
-    }
-    
     async function showMore() {
         // For ranking tab with all tokens loaded, just increase display count
         if (currentView === 'ranking' && rankingLoaded) {
@@ -492,15 +415,6 @@
         
         // Then increase the display count
         displayCount += 10;
-    }
-
-    async function handleTabSort(tabId: string) {
-        const tab = views.find(t => t.id === tabId);
-        if (tab?.sortable && currentView === tabId) {
-            tabSortDirections[tabId] = tabSortDirections[tabId] === 'asc' ? 'desc' : 'asc';
-        } else {
-            await onSubpageChange(tabId);
-        }
     }
 
     // Function to get mint date from round - only called once
@@ -781,7 +695,7 @@
     }
 
     function setSortDirection(dir: 'asc' | 'desc') {
-        sortDirection = dir;
+        tabSortDirections[currentView] = dir;
     }
 
     $: searchState = searchView({
@@ -929,7 +843,7 @@
   ceiling={data.ceiling}
   totalTokenCount={data.totalTokenCount}
   burnedTokenCount={data.burnedTokenCount}
-  onSubpageChange={onSubpageChange}
+  onSubpageChange={setView}
   tabSortDirections={tabSortDirections}
   collection={collection}
   mintDate={mintDate}
