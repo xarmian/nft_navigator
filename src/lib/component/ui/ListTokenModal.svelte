@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Currency, Listing, Token } from '$lib/data/types';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
+    import { exactTokenId } from '$lib/utils/tokenId';
     import { classifyListing, confirmsListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
     import { getListings } from '$lib/utils/mimir';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
@@ -146,7 +147,8 @@
                 }
 
                 const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
-                resp = await ctc.arc72_approve(zeroAddress, Number(tokenId), true, true);
+                // Keep token IDs as bigint at runtime despite ulujs's number types for approve and list.
+                resp = await ctc.arc72_approve(zeroAddress, exactTokenId(tokenId) as unknown as number, true, true);
                 if (myRun !== run || !gate.isCurrent(ticket)) return;
             }
             else {
@@ -156,7 +158,7 @@
                 const enforceRoyalties = shouldEnforceRoyalties(contractId, [TOKEN_NAUT_VOI_STAKING]);
                 const listingToken: NFTIndexerTokenI = {
                     contractId: Number(contractId),
-                    tokenId: Number(tokenId),
+                    tokenId: exactTokenId(tokenId) as unknown as number,
                     owner: submittedToken.owner,
                     metadata: listingMetadata(submittedToken.metadata, enforceRoyalties),
                     metadataURI: submittedToken.metadataURI,

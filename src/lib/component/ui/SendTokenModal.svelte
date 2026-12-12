@@ -3,6 +3,7 @@
     import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
+    import { exactTokenId } from '$lib/utils/tokenId';
     import WalletSearch from '../WalletSearch.svelte';
     import { arc72 as Contract } from 'ulujs';
     import { algodClient, algodIndexer } from '$lib/utils/algod';
@@ -222,9 +223,10 @@
                         const token = tokens[i];
                         const targetAddress = targets[i];
                         const contract = new Contract(token.contractId, algodClient, algodIndexer, opts);
+                        const tokenId = exactTokenId(token.tokenId);
                         const resp = type == 'send'
-                            ? await contract.arc72_transferFrom(token.owner, targetAddress, BigInt(token.tokenId), true, true)
-                            : await contract.arc72_approve(targetAddress, Number(token.tokenId), true, true);
+                            ? await contract.arc72_transferFrom(token.owner, targetAddress, tokenId, true, true)
+                            : await contract.arc72_approve(targetAddress, tokenId as unknown as number, true, true);
                         if (!live()) return false;
                         if (!resp || !resp.success) {
                             if (live()) { sendingError = resp?.error || 'Failed to prepare transaction'; sendingView = SendingView.Error; }
