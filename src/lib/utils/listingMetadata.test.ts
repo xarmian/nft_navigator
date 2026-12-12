@@ -59,18 +59,19 @@ const noRoyalties = {
 	creatorAddressCount: 0
 };
 
-for (const [label, metadata] of [
+const withoutRoyalties: [string, object | null | undefined][] = [
 	['missing royalties', { name: 'Example' }],
 	['null royalties', { name: 'Example', royalties: null }],
 	['empty royalties', { name: 'Example', royalties: '' }]
-] as const) {
+];
+for (const [label, metadata] of withoutRoyalties) {
 	test(`ulujs reads no royalty and a full creator share for ${label}`, () => {
 		const result = JSON.parse(listingMetadata(metadata));
 		assert.deepEqual(decodeRoyalties(result.royalties || ''), noRoyalties);
 	});
 }
 
-for (const [label, metadata] of [
+const notLoaded: [string, object | null | undefined][] = [
 	['undefined', undefined],
 	['null', null],
 	['empty', {}],
@@ -78,7 +79,8 @@ for (const [label, metadata] of [
 	['envoi keys and avatar', { envoiName: 'bob.voi', avatar: undefined, envoiMetadata: {} }],
 	['envoi keys and name', { name: 'bob.voi', envoiName: 'bob.voi', envoiMetadata: {} }],
 	['envoi keys and image', { envoiName: 'bob.voi', image: 'https://example.com/a.png' }]
-] as const) {
+];
+for (const [label, metadata] of notLoaded) {
 	test(`refuses to list when the metadata did not load: ${label}`, () => {
 		assert.throws(() => listingMetadata(metadata), /details could not be loaded/i);
 	});
