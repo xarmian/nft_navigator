@@ -214,7 +214,9 @@ test('an exact listing corrects even an unexpected approval', () => {
 
 test('reports the confirmed token only after the reload finishes', async (t) => {
 	let resolve!: () => void;
-	const pending = new Promise<void>((done) => { resolve = done; });
+	const pending = new Promise<void>((done) => {
+		resolve = done;
+	});
 	const reload = t.mock.fn(() => pending);
 	const report = t.mock.fn();
 
