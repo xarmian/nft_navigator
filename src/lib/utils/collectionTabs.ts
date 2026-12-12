@@ -1,3 +1,5 @@
+import type { NavigationTarget } from '@sveltejs/kit';
+
 // The indexer sends a boolean. processTokenResponse converts it to a string.
 export function isBurned(value: boolean | string): boolean {
 	return value === true || value === 'true';
@@ -34,4 +36,52 @@ export function tabPath(contractId: string, tab: string): string {
 export function tabTitle(tab: string, collection: string): string {
 	const id = tabFromSubpage(tab);
 	return id === 'tokens' ? collection : `${tabNames[id]} | ${collection}`;
+}
+
+type RouteTarget = Pick<NavigationTarget, 'route' | 'params'> | null;
+
+export function isCollectionTabChange(from: RouteTarget, to: RouteTarget): boolean {
+	return (
+		from?.route.id === '/(site)/collection/[cid]/[...subpage]' &&
+		to?.route.id === from.route.id &&
+		!!from.params?.cid &&
+		from.params.cid === to.params?.cid
+	);
+}
+
+type TokenPage<T> = { tokens: T[]; nextToken: string | null };
+export type PagedTab = 'tokens' | 'mine' | 'burned';
+
+export function isPagedTab(tab: string): tab is PagedTab {
+	return tab === 'tokens' || tab === 'mine' || tab === 'burned';
+}
+
+export function tokenPages<T>(first: TokenPage<T>): Record<PagedTab | 'ranking', TokenPage<T>> {
+	return {
+		tokens: first,
+		mine: { tokens: [], nextToken: null },
+		burned: { tokens: [], nextToken: null },
+		ranking: { ...first }
+	};
+}
+
+export function tabCursor<T>(
+	tab: string,
+	pages: ReturnType<typeof tokenPages<T>>,
+	listingsNextToken: string | null
+): string | null {
+	if (tab === 'forsale') return listingsNextToken;
+	return isPagedTab(tab) || tab === 'ranking' ? pages[tab].nextToken : null;
+}
+
+export function appendTokenPage<T extends { tokenId: string }>(
+	page: TokenPage<T>,
+	more: TokenPage<T>
+): TokenPage<T> {
+	// A token pinned by a number search can also occur on a later page.
+	const seen = new Set(page.tokens.map((token) => token.tokenId));
+	return {
+		tokens: [...page.tokens, ...more.tokens.filter((token) => !seen.has(token.tokenId))],
+		nextToken: more.nextToken
+	};
 }

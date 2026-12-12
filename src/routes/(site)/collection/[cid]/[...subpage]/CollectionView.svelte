@@ -2,8 +2,8 @@
 	import type { PageData } from './$types';
     import type { Token, Collection, Metadata, Listing } from '$lib/data/types';
 	import { goto } from '$app/navigation';
-    import { onMount, onDestroy } from 'svelte';
-    import { tokenCache } from '$lib/stores/tokenCache';
+    import { browser } from '$app/environment';
+    import { onDestroy } from 'svelte';
     import { algodIndexer } from '$lib/utils/algod';
     import { getEnvoiNames, resolveEnvoiToken } from '$lib/utils/envoi';
     import { selectedWallet } from "avm-wallet-svelte";
@@ -11,7 +11,10 @@
     import CollectionHeader from './components/CollectionHeader.svelte';
     import CollectionStats from './components/CollectionStats.svelte';
     import CollectionTabs from './components/CollectionTabs.svelte';
-    import { isBurned, tokenFilters, tabFromSubpage, tabNames, tabPath } from '$lib/utils/collectionTabs';
+    import {
+        appendTokenPage, isBurned, isPagedTab, tabCursor, tabFromSubpage,
+        tabNames, tabPath, tokenFilters, tokenPages, type PagedTab
+    } from '$lib/utils/collectionTabs';
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
     import type { SearchStatus } from '$lib/utils/tokenSearch';
     import { parseTokenNumberQuery, mergeTokenIdMatch, pinTokenFirst } from '$lib/utils/tokenNumberSearch';
@@ -20,10 +23,7 @@
     export let data: PageData;
     // One instance shows one collection (see +page.svelte), so this never changes, even after an await
     const contractId = data.contractId;
-    // Set when this instance is destroyed; a response that arrives later must not write to the
-    // shared token cache, or the next visit would start from a partial list
     let destroyed = false;
-    let currentView = tabFromSubpage(data.subpage);
     // Clicks update the tab immediately. Committed navigations also cover Back and Forward.
     $: currentView = tabFromSubpage(data.subpage);
     $: rawCollectors = data.rawCollectors;
@@ -39,10 +39,7 @@
         listingsNextToken = data.listingsNextToken;
     }
     let filteredTokens = [] as Token[];
-    // The full ranked collection; only loadAllTokensForRanking writes it, so searches,
-    // clears and Load more on other tabs (which replace the shared token cache) cannot shrink it
-    let rankingTokens: Token[] = [];
-    // The collection rankingTokens was loaded for, and the one whose full load is in flight;
+    // The collection Ranking was loaded for, and the one whose full load is in flight;
     // each is null until then. Ranking counts as loaded once rankingLoadedFor is this collection.
     let rankingLoadedFor: string | null = null;
     let rankingLoadingFor: string | null = null;
@@ -51,11 +48,10 @@
     // Token id the current search matched by number; the Tokens tab shows it first
     let pinnedTokenId: string | null = null;
     let displayCount = 10;
-    let filters: Record<string, string> = { ...data.filters };
+    const filters: Record<string, string> = { ...data.filters };
     let searchText = '';
     $: if (currentView) displayCount = 10;
     $: categories = data.categories;
-    let wallet: any = null;
     let tabSortDirections = {
         tokens: 'asc',
         forsale: 'asc',
@@ -71,19 +67,6 @@
 
     // Creator Envoi metadata
     let creatorEnvoiMetadata: { url?: string; avatar?: string; location?: string; 'com.twitter'?: string; 'com.github'?: string; } | null = null;
-
-    // Tab data loading management
-    const tabDataLoaded = {
-        tokens: true, // Loaded on initial page load
-        forsale: true,
-        mine: false,
-        burned: false,
-        // Ranking is not tracked here: see rankingLoadedFor
-        transactions: true, // Component handles its own data
-        collectors: true, // Component handles its own data
-        feed: true, // Component handles its own data
-        analytics: true // Component handles its own data
-    };
 
     // Function to safely parse metadata string
     function parseMetadata(metadataStr: string | undefined): Metadata | null {
@@ -104,6 +87,7 @@
     $: {
         if (collection?.creator && collection.creatorName?.endsWith('.voi') && !creatorEnvoiMetadata) {
             getEnvoiNames([collection.creator]).then(results => {
+                if (destroyed) return;
                 if (results.length > 0) {
                     creatorEnvoiMetadata = results[0].metadata;
                 }
@@ -111,23 +95,10 @@
         }
     }
 
-    // Declared before the wallet subscription, which can call fetchMineTokens at once
-    let loading = false;
-
-    // Subscribe to wallet changes
-    const unsubscribeWallet = selectedWallet.subscribe((value) => {
-        wallet = value;
-        // Detect wallet changes to trigger re-fetch of Mine tab data if needed
-        if (value && currentView === 'mine' && !tabDataLoaded.mine) {
-            fetchMineTokens();
-        }
-    });
-
     // Variables and reactive declarations
     $: forSaleCount = data.forSaleCount ?? 0;
     $: totalTokens = data.totalTokenCount ?? 0;
     $: burnedTokens = data.burnedTokenCount ?? 0;
-    let burnedTokenCount = data.burnedTokenCount ?? 0;
     $: userTokenCount = data.userTokenCount ?? 0;
 
     // Define views for the view switcher
@@ -150,103 +121,80 @@
         void goto(tabPath(contractId, tab), { noScroll: true, keepFocus: true });
     }
 
-    // Variables for pagination
-    let tokensNextToken: string | null = data.initialNextToken;
-    $: nextToken = currentView === 'forsale' ? listingsNextToken : tokensNextToken;
-
-    // Initialize the token cache when tokens change - but only once
-    $: {
-        if (tokens && tokens.length > 0 && !$tokenCache[contractId.toString()]) {
-            tokenCache.setTokens(contractId.toString(), tokens);
-            tokenCache.updateVisibility(contractId.toString(), searchText, currentView, filters);
-        }
-    }
-
-    // Search and filter state for the token grid
-    let searchStatus: SearchStatus = 'idle';
-    let lastKey = queryKey('', {});
-    const searchGate = createLatestGate();
-    // Changes on every new search (including a cleared one), so older page loads can tell they are stale
-    let searchGeneration = 0;
-    $: searchLoading = searchStatus === 'loading';
+    // Each list owns its cursor. A response can only advance the tab and query that requested it.
+    const canCache = () => !destroyed;
+    const firstPage = { tokens: data.tokens, nextToken: data.initialNextToken };
+    const pages = tokenPages<Token>(firstPage);
+    const pageKeys: Partial<Record<PagedTab, string>> = { tokens: queryKey('', {}) };
+    const requests = { tokens: createLatestGate(), mine: createLatestGate(), burned: createLatestGate() };
+    const status: Record<PagedTab, SearchStatus> = { tokens: 'idle', mine: 'idle', burned: 'idle' };
+    let loadingListings = false;
+    $: nextToken = tabCursor(currentView, pages, listingsNextToken);
+    $: searchStatus = isPagedTab(currentView) ? status[currentView] : 'loaded';
+    $: loading = currentView === 'forsale' ? loadingListings : searchStatus === 'loading';
     $: queryActive = isActiveQuery(searchText, filters);
+    $: key = queryKey(searchText, filters);
+    $: owner = $selectedWallet?.address;
 
-    // Run a search whenever the search text or filters change.
-    // For the ranking tab with all tokens loaded, filtering happens locally instead.
-    $: {
-        const key = queryKey(searchText, filters);
-        if (!(currentView === 'ranking' && rankingLoaded) && key !== lastKey) {
-            lastKey = key;
-            runSearch();
+    // Ranking filters its full list locally. Mine also depends on the watched address.
+    $: if (browser && isPagedTab(currentView) && (currentView !== 'mine' || owner)) {
+        const pageKey = currentView === 'mine' ? `${owner}:${key}` : key;
+        if (pageKeys[currentView] !== pageKey) {
+            pageKeys[currentView] = pageKey;
+            runSearch(currentView);
         }
     }
 
-    // Fetch the first page of the filtered list, or restore the unfiltered list when the query is cleared
-    async function runSearch() {
-        if (!contractId) return;
-        const id = contractId.toString();
-        searchGeneration += 1;
+    // The exact number lookup is collection-wide, so changing tabs can reuse it.
+    let numberLookup: { key: string; result: Promise<{ tokens: Token[] }> } | undefined;
 
-        if (!isActiveQuery(searchText, filters)) {
-            // Invalidate any search still in flight
-            searchGate.begin();
-            tokenCache.setTokens(id, data.tokens);
-            tokensNextToken = data.initialNextToken;
+    async function runSearch(tab: PagedTab) {
+        const ticket = requests[tab].begin();
+        displayCount = 10;
+        if (tab === 'tokens' && !isActiveQuery(searchText, filters)) {
+            pages.tokens = firstPage;
             pinnedTokenId = null;
-            searchStatus = 'idle';
-            displayCount = 10;
+            status.tokens = 'idle';
             return;
         }
 
-        const ticket = searchGate.begin();
-        searchStatus = 'loading';
+        status[tab] = 'loading';
+        pages[tab] = { tokens: [], nextToken: null };
         const metadataProperties = createMetadataFilters(filters);
-        const propertyFilter = Object.keys(metadataProperties).length > 0 ? metadataProperties : undefined;
-        // A query such as "2", "#2" or "DORKS #2" also looks up that token id
         const tokenNumber = parseTokenNumberQuery(searchText);
+        const params = { contractId, fetch, metadataProperties, throwOnError: true, canCache };
 
         try {
+            if (tokenNumber !== null && numberLookup?.key !== key) {
+                numberLookup = {
+                    key,
+                    result: getTokensWithPagination({ ...params, tokenId: String(tokenNumber), limit: 1 })
+                };
+            }
             const [response, idResponse] = await Promise.all([
                 getTokensWithPagination({
-                    contractId: id,
-                    fetch,
+                    ...params,
+                    ...tokenFilters(tab, owner),
                     limit: 50,
-                    metadataSearch: searchText || undefined,
-                    metadataProperties: propertyFilter,
-                    throwOnError: true
+                    metadataSearch: searchText || undefined
                 }),
-                tokenNumber === null
-                    ? Promise.resolve(null)
-                    : getTokensWithPagination({
-                        contractId: id,
-                        tokenId: String(tokenNumber),
-                        fetch,
-                        limit: 1,
-                        metadataProperties: propertyFilter,
-                        throwOnError: true
-                    })
+                tokenNumber === null ? null : numberLookup?.result
             ]);
-            if (destroyed || !searchGate.isLatest(ticket)) return;
-            // The shared cache is the paged search list; Ranking renders its own full list
+            if (destroyed || !requests[tab].isLatest(ticket)) return;
+
             const merged = mergeTokenIdMatch(idResponse?.tokens ?? [], response.tokens, tokenNumber);
-            tokenCache.setTokens(id, merged);
-            pinnedTokenId = merged.length > 0 && tokenNumber !== null && String(merged[0].tokenId) === String(tokenNumber)
-                ? String(tokenNumber)
-                : null;
-            // Load more continues from the metadata text results
-            tokensNextToken = response.nextToken;
-            searchStatus = 'loaded';
-            displayCount = 10;
-        } catch (error) {
-            if (destroyed || !searchGate.isLatest(ticket)) return;
-            console.error('Error loading filtered tokens:', error);
-            if (currentView === 'ranking' && rankingLoaded) {
-                // Ranking filters locally; run the search again when another tab is shown.
-                lastKey = '';
-                searchStatus = 'idle';
-                return;
+            pages[tab] = { tokens: merged, nextToken: response.nextToken };
+            if (tab === 'tokens') {
+                pinnedTokenId = tokenNumber !== null && merged[0]?.tokenId === String(tokenNumber)
+                    ? String(tokenNumber)
+                    : null;
             }
-            searchStatus = 'error';
+            status[tab] = 'loaded';
+        } catch (error) {
+            if (destroyed || !requests[tab].isLatest(ticket)) return;
+            console.error('Error loading collection tokens:', error);
+            numberLookup = undefined;
+            status[tab] = 'error';
         }
     }
 
@@ -256,7 +204,7 @@
     }
 
     function retrySearch() {
-        runSearch();
+        if (isPagedTab(currentView)) runSearch(currentView);
     }
 
     // Helper function for sorting tokens
@@ -289,7 +237,6 @@
 
     // Consolidated reactive block to handle all tab views
     $: {
-        const cached = $tokenCache[contractId.toString()];
         let tokensToDisplay: Token[] = []; // Initialize default
 
         if (currentView === 'forsale') {
@@ -305,78 +252,23 @@
                     rank: null
                 } as Token;
             }).filter(t => t !== null) as Token[];
-        } else if (currentView === 'ranking' && rankingLoaded) {
-            // Ranking renders the full collection it loaded, filtered locally
+        } else if (currentView === 'ranking') {
             tokensToDisplay = rankingViewTokens({
                 rankingLoadedFor,
                 collectionId: collectionKey,
-                rankingTokens,
-                sharedTokens: cached?.tokens ?? [],
+                rankingTokens: pages.ranking.tokens,
+                sharedTokens: pages.tokens.tokens,
                 searchText,
                 filters
             });
-        } else if (cached) { // Handle other views that rely on the token cache
-            
-            if (currentView === 'mine' && wallet) {
-                tokensToDisplay = cached.tokens.filter(t => t.owner === wallet.address);
-                const userOwnedCount = tokensToDisplay.length;
-                views = views.map(tab => tab.id === 'mine' ? {...tab, count: userOwnedCount} : tab);
-                
-                // Load mine data if not already loaded and wallet exists
-                if (!tabDataLoaded.mine && wallet?.address && !loading) {
-                    fetchMineTokens();
-                }
-
-            } else if (currentView === 'burned') {
-                tokensToDisplay = cached.tokens.filter(t => isBurned(t.isBurned));
-                
-                // Load burned data if not already loaded
-                if (!tabDataLoaded.burned && !loading) {
-                    tabDataLoaded.burned = true;
-                    loadBurnedTokens();
-                }
-            
-            } else if (currentView === 'tokens') { 
-                // Use cached tokens if available, otherwise fall back to data.tokens
-                if (cached.tokens && cached.tokens.length > 0) {
-                    // Convert TokenWithVisibility back to Token for display
-                    tokensToDisplay = cached.tokens.map(t => ({
-                        ...t,
-                        visible: undefined // Remove the visible property
-                    }));
-                } else if (!queryActive && data.tokens && data.tokens.length > 0) {
-                    // Never fall back to the unfiltered list while a search or filter is active
-                    tokensToDisplay = data.tokens;
-                    cached.tokens = data.tokens;
-                }
-            } else if (currentView === 'ranking') {
-                // Until the full collection has loaded, Ranking shows the shared list
-                if (cached.tokens && cached.tokens.length > 0) {
-                    // Convert TokenWithVisibility back to Token for display
-                    tokensToDisplay = cached.tokens.map(t => ({
-                        ...t,
-                        visible: undefined // Remove the visible property
-                    }));
-                } else if (!queryActive && data.tokens && data.tokens.length > 0) {
-                    tokensToDisplay = data.tokens;
-                    cached.tokens = data.tokens;
-                }
-            } else if (currentView === 'collectors') {
-                // For collectors tab, use the original tokens array directly
-                // This ensures we pass the complete tokens array to HoldersList
-                tokensToDisplay = data.tokens || [];
-            } else {
-                // Default for other views (transactions, analytics, feed) is empty grid
-                tokensToDisplay = []; 
-            }
-        } else if (currentView === 'collectors' && data.tokens && data.tokens.length > 0) {
-            // If cache is not available but we're on collectors tab with data
-            tokensToDisplay = data.tokens;
-        } else {
-            // No cache AND not 'forsale' or 'collectors' view
-            tokensToDisplay = [];
+        } else if (currentView === 'mine' && owner) {
+            tokensToDisplay = pages.mine.tokens.filter(t => t.owner === owner);
+        } else if (currentView === 'burned') {
+            tokensToDisplay = pages.burned.tokens.filter(t => isBurned(t.isBurned));
+        } else if (currentView === 'tokens') {
+            tokensToDisplay = pages.tokens.tokens;
         }
-            
+
         // Apply sorting and assign final result to filteredTokens; a token found by its number stays first
         const sorted = sortTokens(tokensToDisplay, sortDirection);
         filteredTokens = currentView === 'tokens' && queryActive ? pinTokenFirst(sorted, pinnedTokenId) : sorted;
@@ -395,26 +287,54 @@
 
     onDestroy(() => {
         destroyed = true;
-        unsubscribeWallet();
-        // Clear this collection's cache when the component is destroyed
-        tokenCache.clearCollection(contractId.toString());
     });
 
     async function showMore() {
-        // For ranking tab with all tokens loaded, just increase display count
-        if (currentView === 'ranking' && rankingLoaded) {
-            displayCount += 10;
-            return;
+        if (loading) return;
+        const tab = currentView;
+        const cursor = nextToken;
+        if (cursor && isPagedTab(tab)) {
+            const ticket = requests[tab].begin();
+            status[tab] = 'loading';
+            try {
+                const response = await getTokensWithPagination({
+                    contractId,
+                    canCache,
+                    fetch,
+                    limit: 50,
+                    nextToken: cursor,
+                    metadataSearch: searchText || undefined,
+                    metadataProperties: createMetadataFilters(filters),
+                    ...tokenFilters(tab, owner)
+                });
+                if (destroyed || !requests[tab].isLatest(ticket)) return;
+                pages[tab] = appendTokenPage(pages[tab], response);
+            } finally {
+                if (!destroyed && requests[tab].isLatest(ticket)) status[tab] = 'loaded';
+            }
+        } else if (cursor && tab === 'forsale') {
+            loadingListings = true;
+            try {
+                const response = await getListingsWithPagination({
+                    collectionId: contractId,
+                    active: true,
+                    includes: 'token,collection',
+                    fetch,
+                    limit: 50,
+                    nextToken: cursor
+                });
+                if (destroyed) return;
+                const added = response.listings.filter(l =>
+                    !listings.some(existing => existing.transactionId === l.transactionId)
+                );
+                listings = [...listings, ...added];
+                listingsNextToken = response.nextToken;
+                listingsExpanded = true;
+            } finally {
+                if (!destroyed) loadingListings = false;
+            }
         }
-        
-        // For other tabs, use normal pagination (not while a new search is replacing the list)
-        if (nextToken && !loading && !searchLoading) {
-            await loadMoreTokens();
-            if (destroyed) return;
-        }
-        
-        // Then increase the display count
-        displayCount += 10;
+        if (currentView === tab) displayCount += 10;
     }
 
     // Function to get mint date from round - only called once
@@ -422,6 +342,7 @@
         if (!mintDate && collection?.mintRound) {
             try {
                 const roundInfo = await algodIndexer.lookupBlock(collection.mintRound).do();
+                if (destroyed) return;
                 const timestamp = roundInfo.timestamp;
                 const date = new Date(timestamp * 1000);
                 mintDate = date.toLocaleDateString('en-US', { 
@@ -501,124 +422,6 @@
         return metadataProperties;
     }
 
-    // Dedicated function to load burned tokens
-    async function loadBurnedTokens() {
-        if (loading || !contractId) return;
-        
-        loading = true;
-        try {
-            const response = await getTokensWithPagination({
-                contractId: contractId.toString(),
-                fetch,
-                limit: 50,
-                isBurned: true
-            });
-            if (destroyed) return;
-            
-            if (response.tokens.length > 0) {
-                // Add tokens to the cache, don't replace existing cached tokens
-                tokenCache.addTokens(contractId.toString(), response.tokens);
-                burnedTokenCount = response.totalCount;
-                views = views.map(tab => tab.id === 'burned' ? {...tab, count: burnedTokenCount} : tab);
-                // Update nextToken for future pagination
-                tokensNextToken = response.nextToken;
-            } else {
-                tokensNextToken = null;
-            }
-        } catch (error) {
-            console.error('Error loading burned tokens:', error);
-        } finally {
-            loading = false;
-        }
-    }
-
-    async function loadMoreTokens() {
-        if (loading || !contractId || nextToken === null) return;
-        
-        loading = true;
-        const startGeneration = searchGeneration;
-        try {
-            // Load more tokens based on the current tab
-            if (currentView === 'tokens' || currentView === 'burned' || currentView === 'mine' || currentView === 'ranking') {
-                // Create metadata properties filter from current filters
-                const metadataProperties = createMetadataFilters(filters);
-                
-                const response = await getTokensWithPagination({
-                    contractId: contractId.toString(),
-                    fetch,
-                    limit: 50,
-                    nextToken: tokensNextToken || undefined,
-                    metadataSearch: searchText || undefined,
-                    metadataProperties,
-                    ...tokenFilters(currentView, wallet?.address)
-                });
-                if (destroyed) return;
-
-                // The query changed while this page was loading; the new search owns the cache and cursor
-                if (startGeneration !== searchGeneration) return;
-                
-                if (response.tokens.length > 0) {
-                    // Add tokens to the cache
-                    tokenCache.addTokens(contractId.toString(), response.tokens);
-                    
-                    // Update nextToken for future pagination
-                    tokensNextToken = response.nextToken;
-                    
-                    // Update the tokens array with new ones
-                    tokens = [...tokens, ...response.tokens];
-                    
-                    // Update counts if needed
-                    if (currentView === 'mine') {
-                        userTokenCount = response.totalCount;
-                        views = views.map(tab => tab.id === 'mine' ? {...tab, count: userTokenCount} : tab);
-                    } else if (currentView === 'burned') {
-                        burnedTokenCount = response.totalCount;
-                        views = views.map(tab => tab.id === 'burned' ? {...tab, count: burnedTokenCount} : tab);
-                    }
-                    
-                } else {
-                    tokensNextToken = null;
-                }
-            } else if (currentView === 'forsale') {
-                // For the forsale tab, we need to get more listings
-                const response = await getListingsWithPagination({
-                    collectionId: contractId.toString(),
-                    active: true,
-                    includes: 'token,collection',
-                    fetch,
-                    limit: 50,
-                    nextToken: listingsNextToken || undefined
-                });
-                if (destroyed) return;
-                listingsExpanded = true;
-                if (response.listings.length > 0) {
-                    // Add the new listings to our local listings array
-                    const newListings = response.listings.filter(l => 
-                        !listings.some(existing => existing.transactionId === l.transactionId)
-                    );
-                    
-                    listings = [...listings, ...newListings];
-                    
-                    // Update nextToken for future pagination
-                    listingsNextToken = response.nextToken;
-                } else {
-                    listingsNextToken = null;
-                }
-            }
-        } catch (error) {
-            console.error('Error loading more tokens:', error);
-            // The query changed while this page was loading; the new search owns the cursor
-            if (startGeneration !== searchGeneration) return;
-            if (currentView === 'forsale') {
-                listingsNextToken = null;
-            } else {
-                tokensNextToken = null;
-            }
-        } finally {
-            loading = false;
-        }
-    }
-
     // Function to resolve Envoi names for tokens - only used when explicitly needed
     async function resolveEnvoiTokens(tokens: any[], pendingTokenIds: string[]): Promise<any[]> {
         if (!tokens || tokens.length === 0) return [];
@@ -627,7 +430,7 @@
         try {
             const envoiResults = await resolveEnvoiToken(tokenIds);
             
-            if (envoiResults.length === 0) {
+            if (destroyed || envoiResults.length === 0) {
                 return tokens;
             }
             
@@ -673,61 +476,13 @@
 
     $: searchState = searchView({
         active: queryActive,
-        status: currentView === 'ranking' && rankingLoaded ? 'loaded' : searchStatus,
+        status: searchStatus,
         count: filteredTokens.length
     });
 
     let isMobile = false;
     if (typeof window !== 'undefined') {
         isMobile = window.innerWidth < 768;
-    }
-
-    onMount(() => {
-        if (!contractId) return;
-
-        if (currentView === 'mine' && wallet?.address && !tabDataLoaded.mine) {
-            fetchMineTokens();
-        }
-        
-        if (currentView === 'burned' && !tabDataLoaded.burned) {
-            tabDataLoaded.burned = true;
-            loadBurnedTokens();
-        }
-    });
-
-    // Dedicated Fetch Logic for 'Mine' Tab - only runs once
-    async function fetchMineTokens() {
-        if (!wallet?.address || !contractId || loading || tabDataLoaded.mine) return;
-        
-        tabDataLoaded.mine = true;
-        loading = true;
-        try {
-            const response = await getTokensWithPagination({
-                contractId: contractId.toString(),
-                owner: wallet.address,
-                fetch,
-                limit: 50
-            });
-            if (destroyed) return;
-
-            if (response.tokens.length > 0) {
-                // Add tokens to the cache, don't replace existing cached tokens
-                tokenCache.addTokens(contractId.toString(), response.tokens);
-                userTokenCount = response.totalCount;
-                views = views.map(tab => tab.id === 'mine' ? {...tab, count: userTokenCount} : tab);
-                // Update nextToken for future pagination
-                tokensNextToken = response.nextToken;
-            } else {
-                userTokenCount = 0;
-                views = views.map(tab => tab.id === 'mine' ? {...tab, count: userTokenCount} : tab);
-                tokensNextToken = null;
-            }
-        } catch (error) {
-            console.error('Error fetching Mine tokens:', error);
-            tabDataLoaded.mine = false; // Allow retry on error
-        } finally {
-            loading = false;
-        }
     }
 
     // Dedicated function to load all tokens for ranking calculation (background process)
@@ -748,21 +503,22 @@
             do {
                 const response = await getTokensWithPagination({
                     contractId: id,
+                    canCache,
                     fetch,
                     limit: 100, // Use larger limit to reduce API calls
                     nextToken: currentNextToken || undefined
                 });
                 
+                if (destroyed) return;
                 allTokens.push(...response.tokens);
                 currentNextToken = response.nextToken;
-            } while (currentNextToken && !destroyed);
-            // The page was left while this loaded; nothing will show the result
-            if (destroyed) return;
+            } while (currentNextToken);
             
             // Now calculate rankings for all tokens
             if (allTokens.length > 0) {
                 // Get collection metadata to check for trait counts
                 const collection = await getCollection({ contractId: Number(id), fetch });
+                if (destroyed) return;
                 
                 if (collection?.metadata) {
                     try {
@@ -782,13 +538,12 @@
             
             // Keep the list only if it is for the collection this view shows
             if (!acceptRankingLoad({ requestedFor: id, collectionId: collectionKey })) return;
-            // Ranking keeps its own copy; the shared token cache stays the paged/search list
-            rankingTokens = allTokens;
+            pages.ranking = { tokens: allTokens, nextToken: null };
             rankingLoadedFor = id;
         } catch (error) {
             console.error('Error loading all tokens for ranking:', error);
         } finally {
-            if (rankingLoadingFor === id) rankingLoadingFor = null;
+            if (!destroyed && rankingLoadingFor === id) rankingLoadingFor = null;
         }
     }
 </script>
@@ -832,7 +587,7 @@
     {sortDirection}
     {filteredTokens}
     {displayCount}
-    loading={loading || searchLoading}
+    {loading}
     {searchText}
     setSearchText={setSearchTextAndLoad}
     {filters}
@@ -846,7 +601,7 @@
     {rawCollectors}
     onLoadMore={showMore}
     {nextToken}
-    tabDataLoaded={{ ...tabDataLoaded, ranking: rankingLoaded }}
+    tabDataLoaded={{ ranking: rankingLoaded }}
     {searchState}
     onClearSearch={clearSearchAndFilters}
     onRetrySearch={retrySearch}

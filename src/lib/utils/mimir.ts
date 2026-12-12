@@ -130,6 +130,8 @@ export interface ISale {
 
 export interface GetTokensParams {
     isBurned?: boolean;
+    // A collection view can close while token metadata is being resolved.
+    canCache?: () => boolean;
     contractId?: string | number;
     tokenId?: string;
     tokenIds?: string;  // comma-separated list of tokenIds
@@ -1038,7 +1040,7 @@ export async function getTokensWithPagination(params: GetTokensParams): Promise<
         const data: ITokenResponse = await response.json();
         const tokens = await processTokenResponse(data);
         
-        if (params.contractId) {
+        if (params.contractId && (params.canCache?.() ?? true)) {
             const tokenMap = get(tokenStore);
             tokens.forEach(token => {
                 tokenMap.set(`${token.contractId}_${token.tokenId}`, token);
