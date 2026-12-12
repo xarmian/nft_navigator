@@ -2,28 +2,19 @@ import type { PageServerLoad } from './$types';
 import { getMessages, postMessage, postComment, getMessage, saveAction, postReaction, postPollVote, storeMessageImage, getAction } from '$lib/supabase-server';
 import { verifyToken } from 'avm-wallet-svelte';
 import { getTokens } from '$lib/utils/indexer';
-import { error } from '@sveltejs/kit';
-import type { IPoll, NMessage } from '$lib/data/types';
+import { readLoungeMessages } from '$lib/utils/loungeFeed';
+import { error, redirect } from '@sveltejs/kit';
+import type { IPoll } from '$lib/data/types';
 import { v4 as uuidv4 } from 'uuid';
 
-export const load: PageServerLoad = async ({ params, cookies, url }) => {
-  const { cid: route } = params;
-  
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const page = url.searchParams.get('page') ?? 1;
-
-  const routeParts = route.split('/');  
-  const cid = routeParts[0];
-  const messageId = routeParts[1] ?? null;
+export const load: PageServerLoad = async ({ params, cookies }) => {
+  const [cid, messageId = null] = params.cid.split('/');
+  if (cid === '') redirect(307, '/lounge/all');
 
   if (cid === 'undefined' || cid === undefined) return {
     server_data: { collectionId: cid, messages: [], nfds: [] },
   }
   const limit = 100;
-
-  if (cid === 'undefined') {
-    error(400, { message: 'Invalid collection ID. Please try again.' });
-  }
 
   // get token from cookie avm-wallet-token
   const walletId = cookies.get('avm-wallet');
@@ -37,42 +28,13 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
     console.log(e);
   }
 
-  let data = [];
-
-  if (cid == 'all') {
-    //const collectionIds = (await getTokens({ owner: walletId })).map((t) => String(t.contractId));
-    //data = (await getPublicFeed([], true, limit, Number(page))).concat(await getPrivateFeed(collectionIds, true));
-    data = await getMessages(null, null, false, walletId, limit);
-    //console.log(data);
-  }
-  else if (cid === 'myfeed') {
-    const collectionIds = (await getTokens({ owner: walletId })).map((t) => String(t.contractId));
-    //data = (await getPublicFeed(collectionIds, true, limit, Number(page))).concat(await getPrivateFeed(collectionIds, true));
-    data = await getMessages(collectionIds, null, true, walletId, limit);
-  }
-  else if (cid === '0') {
-    //data = await getMessages(cid, messageId, true, walletId, limit);
-  }
-  else {
-    // validate user can access collection
-    const ownsToken = (await getTokens({ owner: walletId, contractId: cid })).length > 0;
-
-    // fetch messages from supabase
-    data = (cid ? await getMessages(cid, messageId, (isValid && ownsToken), walletId, limit) : []);
-
-    /*if (data.length === 0) {
-      data.push({
-        collectionId: cid,
-        walletId: 'R7TBR3Y5QCM6Y2OPQP3BPNUQG7TLN75IOC2WTNRUKO4VPNSDQF52MZB4ZE',
-        message: 'Be the change you want to see in the world. - Mahatma Gandhi',
-        private: false,
-        timestamp: new Date().toString(),
-      });
-    }*/
-  }
+  const messages = await readLoungeMessages(
+    { cid, messageId, walletId, isValid, limit },
+    { getTokens, getMessages }
+  );
 
   return {
-    server_data: { collectionId: cid, messageId, messages: data as NMessage[], nfds: [] },
+    server_data: { collectionId: cid, messageId, messages, nfds: [] },
   }
 }
 
