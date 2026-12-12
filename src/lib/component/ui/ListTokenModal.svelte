@@ -1,5 +1,8 @@
 <script lang="ts">
-	import type { Currency, Listing, Metadata, Token } from '$lib/data/types';
+	import type { Currency, Listing, Token } from '$lib/data/types';
+    import { toAtomicPrice } from '$lib/utils/atomicPrice';
+    import { classifyListing, confirmsListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
+    import { getListings } from '$lib/utils/mimir';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
@@ -14,7 +17,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { zeroAddress, NAUTILUS_CONTRACT_ID as ctcInfoMp206, WVOI2_CONTRACT_ID as TOKEN_WVOI2, TOKEN_NAUT_VOI_STAKING } from '$lib/data/constants';
     import Share from './Share.svelte';
-    import { decodeRoyalties } from '$lib/utils/functions';
+    import { listingMetadata, shouldEnforceRoyalties } from '$lib/utils/listingMetadata';
     import { onMount } from 'svelte';
     import { toast } from '@zerodevx/svelte-toast';
     export let showModal: boolean;
@@ -54,6 +57,8 @@
     let latestToken: Token | undefined;
 
     let salePrice: number | null = null;
+    let cancelling = false;
+    let returnToPriceEntry = false;
 
     $: imageUrl = (token && token.metadataURI) ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token?.metadata?.image ?? '';
 
@@ -68,8 +73,41 @@
         }
     });
 
-    onMount(() => { const unsubscribe = gate.subscribe(busy => { inFlight = busy; }); return () => { destroyed = true; stopRun(); unsubscribe(); }; });
+    onMount(() => {
+        const unsubscribe = gate.subscribe(busy => { inFlight = busy; });
+        return () => {
+            destroyed = true;
+            stopRun();
+            unsubscribe();
+            // The parent can unmount the modal before the dialog fires its close event.
+            reportListing();
+        };
+    });
 
+    function reportListing() {
+        if (sendingView !== SendingView.Listed || !latestToken) return;
+        const listedToken = latestToken;
+        latestToken = undefined;
+        onAfterSend(listedToken);
+    }
+
+    function validatePrice() {
+        try {
+            if (!listingCurrency) throw new Error('Currency details are unavailable. Please try again.');
+            return toAtomicPrice(salePrice ?? NaN, listingCurrency.decimals);
+        } catch (err) {
+            returnToPriceEntry = true;
+            sendingError = err instanceof Error ? err.message : 'Enter a valid price.';
+            sendingView = SendingView.Error;
+        }
+    }
+
+    function confirmPrice() {
+        cancelling = false;
+        if (validatePrice() !== undefined) {
+            sendingView = SendingView.Confirm;
+        }
+    }
 
     async function listToken() {
         const abandonKey = 'list:' + token.contractId + '-' + token.tokenId;
@@ -83,18 +121,20 @@
         try {
             sendingView = SendingView.Sending;
             let resp;
-            const doDelete = (salePrice??0) === 0 && listing;
+            const doDelete = cancelling;
+            const listingAtSubmit = listing;
+            let salePriceAU: string | undefined;
+            const submittedToken = token;
+            const { contractId, tokenId } = submittedToken;
+            const seller = fromAddr;
 
-            // multiply salePrice by 10^(listingCurrency.decimals) and represent as string
-            const salePriceAU = ((salePrice??0) * Math.pow(10, (listingCurrency?.decimals??0))).toString();
-
-            if (doDelete && listing) {
-                // delete listing
-                /*const ctc = new mp(listing.mpContractId, algodClient, algodIndexer, {
-                    acc: { addr: fromAddr, sk: new Uint8Array() },
-                    simulate: true,
-                });
-                resp = await ctc.deleteListing(listing.mpListingId);*/
+            if (doDelete) {
+                if (!listingAtSubmit) {
+                    returnToPriceEntry = true;
+                    sendingError = 'This listing no longer exists.';
+                    sendingView = SendingView.Error;
+                    return;
+                }
 
                 const opts = {
                     acc: {
@@ -105,36 +145,28 @@
                     simulate: true,
                 }
 
-                const ctc = new arc72(token.contractId, algodClient, algodIndexer, opts);
-                resp = await ctc.arc72_approve(zeroAddress, Number(token.tokenId), true, true);
+                const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
+                resp = await ctc.arc72_approve(zeroAddress, Number(tokenId), true, true);
                 if (myRun !== run || !gate.isCurrent(ticket)) return;
             }
             else {
-                // create or update listing
+                salePriceAU = validatePrice();
+                if (salePriceAU === undefined) return;
 
-                // create a clone of token and decode royalties
-                const metadata = JSON.parse(JSON.stringify(token.metadata??'{}'));
-                let royalties = undefined;
-                if (metadata?.royalties) {
-                    metadata.royalties = decodeRoyalties(metadata?.royalties);
-                    royalties = metadata.royalties;
-                }
-
-                // copy token (Token) to NFTIndexerTokenI
-                const t: NFTIndexerTokenI = {
-                    contractId: Number(token.contractId), // number
-                    tokenId: Number(token.tokenId), // number
-                    owner: token.owner, // string
-                    metadata: JSON.stringify(metadata??'{}'),
-                    metadataURI: token.metadataURI, // string
-                    "mint-round": Number(token.mintRound), // number
-                    approved: token.approved, // string
-                    royalties: royalties, // string
+                const enforceRoyalties = shouldEnforceRoyalties(contractId, [TOKEN_NAUT_VOI_STAKING]);
+                const listingToken: NFTIndexerTokenI = {
+                    contractId: Number(contractId),
+                    tokenId: Number(tokenId),
+                    owner: submittedToken.owner,
+                    metadata: listingMetadata(submittedToken.metadata, enforceRoyalties),
+                    metadataURI: submittedToken.metadataURI,
+                    "mint-round": Number(submittedToken.mintRound),
+                    approved: submittedToken.approved,
                 };
 
                 resp = await mp.list(
                     fromAddr, // string
-                    t as NFTIndexerTokenI, // NFTIndexerTokenI
+                    listingToken,
                     salePriceAU, // string (AU) (ex "10000000000")
                     listingCurrency, // ARC200IndexerToken
                     {
@@ -144,9 +176,9 @@
                         wrappedNetworkTokenId: TOKEN_WVOI2, // number 
                         mpContractId: ctcInfoMp206, // number 
                         extraTxns: [], // extra transaction to include before listing txn (optional)
-                        enforceRoyalties: [TOKEN_NAUT_VOI_STAKING].includes(listing?.collectionId || 0) ? false : true, // include royalty payout in listing (optional, default=false) 
+                        enforceRoyalties, // include royalty payout in listing (optional, default=false)
                         skipEnsure: true, // skip ensure (optional, default=false)
-                        listingsToDelete: listing ? [listing as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
+                        listingsToDelete: listingAtSubmit ? [listingAtSubmit as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
                     }
                 );
                 if (myRun !== run || !gate.isCurrent(ticket)) return;
@@ -169,9 +201,13 @@
                 decodedTxns.push(tx);
             }
 
-            const initialApproved = token.approved;
+            const initialApproved = submittedToken.approved;
             const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
-            const { contractId, tokenId } = token;
+            const submittedListing = salePriceAU === undefined ? null : {
+                collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
+                price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
+                replacedListingId: listingAtSubmit?.mpContractId === ctcInfoMp206 ? listingAtSubmit.mpListingId : undefined,
+            };
             walletOpen = true;
             const status = await signAndSendTransactions([decodedTxns]);
             walletOpen = false;
@@ -183,17 +219,35 @@
             }
             submitted = true;
             sendingView = SendingView.Waiting;
+            let refreshedToken: Token | undefined;
+            const approvals: ReturnType<typeof classifyTarget>[] = [];
             const result = await pollUntil({
-                read: async () => (await getTokens({contractId, tokenId, invalidate: true}))[0],
-                isDone: (t) => !!t && t.approved !== initialApproved,
+                read: async () => {
+                    const [[current], listings] = await Promise.all([
+                        getTokens({ contractId, tokenId, invalidate: true }),
+                        doDelete ? [] : getListings({ collectionId: contractId, tokenId, active: true }),
+                    ]);
+                    if (shouldStop()) return;
+                    if (current) {
+                        refreshedToken = current;
+                        if (!doDelete) approvals.push(classifyTarget(initialApproved, current.approved, expectedApproved));
+                    }
+                    const matched = !!submittedListing && !!findConfirmedListing(listings, submittedListing);
+                    return { current, matched };
+                },
+                isDone: (state) => !!state && (doDelete
+                    ? !!state.current && state.current.approved !== initialApproved
+                    : classifyListing(approvals, state.matched, false) === 'confirmed'),
                 attempts: 30,
                 delayMs: 1000,
                 shouldStop,
             });
             if (myRun !== run || !gate.isCurrent(ticket)) return;
 
-            const classification = classifyTarget(initialApproved, result.value?.approved, expectedApproved);
-            if (classification === 'confirmed' && afterAbandon) {
+            const classification = doDelete
+                ? classifyTarget(initialApproved, result.value?.current?.approved, expectedApproved)
+                : classifyListing(approvals, !!result.value?.matched, true);
+            if (classification === 'confirmed' && !confirmsListing(classification, !!result.value?.matched, afterAbandon)) {
                 sendingView = SendingView.Pending;
                 return;
             }
@@ -206,8 +260,8 @@
                 sendingView = SendingView.Error;
                 return;
             }
-            latestToken = result.value!;
-            if (!destroyed) token = result.value!;
+            latestToken = doDelete ? refreshedToken : tokenForConfirmedListing(submittedToken, refreshedToken, expectedApproved);
+            if (!destroyed && latestToken) token = latestToken;
             sendingView = SendingView.Updating;
 
             // wait 5 seconds for indexer to update
@@ -233,7 +287,7 @@
             gate.end(ticket);
             inFlight = gate.busy;
             if (wasCurrent) stoppedWaiting = false;
-            if (wasCurrent && destroyed && sendingView === SendingView.Listed) onAfterSend(latestToken ?? token);
+            if (wasCurrent && destroyed) reportListing();
             walletOpen = false;
             submitted = false;
             myRunActive = false;
@@ -250,23 +304,25 @@
     function reset() {
         stopRun();
         sendingError = '';
-        sendingView = SendingView.Confirm;
+        if (returnToPriceEntry) {
+            cancelling = false;
+            returnToPriceEntry = false;
+            sendingView = SendingView.Presend;
+        } else {
+            sendingView = SendingView.Confirm;
+        }
     }
 
     function close() {
         stopRun();
         showModal = false;
         sendingError = '';
-        sendingView = SendingView.Confirm;
     }
 
     function afterClose() {
         stopRun();
         if (stoppedWaiting) toast.push(stopSummary({ landed: 0, total: 1, promptOpen: true, doneWord: 'done' }), { duration: 12000 });
-        console.log('afterClose');
-        if (sendingView === SendingView.Listed) {
-            onAfterSend(token);
-        }
+        reportListing();
         reset();
         onClose();
     }
@@ -297,15 +353,15 @@
                 </div>
                 <div class="flex flex-row justify-between mt-4 space-x-2">
                     <button on:click={() => showModal = false} class="w-52 h-10 bg-blue-500 text-white rounded-md">Cancel</button>
-                    <button on:click={() => { if ((salePrice??0) > 0) sendingView = SendingView.Confirm; }} class="w-52 h-10 bg-blue-500 text-white rounded-md {(salePrice??0) <= 0 ? 'bg-gray-400 cursor-default' : ''}">Next</button>
+                    <button on:click={confirmPrice} class="w-52 h-10 bg-blue-500 text-white rounded-md {(salePrice??0) <= 0 ? 'bg-gray-400 cursor-default' : ''}">Next</button>
                 </div>
                 {#if listing}
                     <div class="flex justify-center mt-4">
-                        <button on:click={() => { salePrice = 0; sendingView = SendingView.Confirm; }} class="w-52 h-10 bg-red-500 text-white rounded-md">Cancel Listing</button>
+                        <button on:click={() => { cancelling = true; sendingView = SendingView.Confirm; }} class="w-52 h-10 bg-red-500 text-white rounded-md">Cancel Listing</button>
                     </div>
                 {/if}
             {:else if sendingView === "confirm"}
-                {#if listingCurrency && salePrice}
+                {#if !cancelling && listingCurrency && salePrice != null && salePrice > 0}
                     <div class="flex flex-col items-center m-2">
                         <div class="text-lg font-bold">Please confirm the following transaction:</div>
                         <div class="mt-2 flex flex-col items-center">
@@ -327,7 +383,7 @@
                             <div class="text-sm text-gray-400">The selected address has no Voi. Please verify before sending.</div>
                         </div>
                     {/if}
-                {:else}
+                {:else if cancelling}
                     <div class="flex flex-col items-center m-2">
                         <div class="text-lg font-bold">Please confirm the following transaction:</div>
                         <div class="mt-2 flex flex-col items-center">
