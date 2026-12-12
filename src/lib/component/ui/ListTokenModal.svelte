@@ -251,6 +251,7 @@
                 if (shouldStop()) return;
                 if (result.done && result.value?.length) listingsRemain = true;
                 sendingView = result.done ? SendingView.Cleared : SendingView.Pending;
+                if (result.done) invalidateAll();
                 return;
             }
 

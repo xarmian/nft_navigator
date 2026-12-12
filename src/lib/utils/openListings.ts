@@ -112,6 +112,9 @@ export async function planListing({
 	// Simulate the listing alone only to distinguish a listing error from a group that won't fit.
 	const listing = await tryBuild(buildListing, []);
 	if (typeof listing === 'string') return { kind: 'error', error: listing };
+	// A node error can fail one build, so try again before clearing listings that would have fit.
+	const retried = await tryBuild(buildListing, ids);
+	if (Array.isArray(retried)) return { kind: 'list', txns: retried, deletedIds: ids };
 	const group = await buildDeleteGroup(ids, 16, buildDeletes);
 	if (group) return { kind: 'clear', ...group };
 	return { kind: 'error', error: 'Older listings could not be removed. Please try again later.' };

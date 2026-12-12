@@ -30,7 +30,7 @@ export async function buildMarketplaceDeletes(
 		new CONTRACT(id, algodClient, algodIndexer, spec, acc, true, false, true);
 	const extra = [];
 	if (clearApproval) {
-		const nft = builder(token.contractId, abi.arc72);
+		const nft = builder(Number(token.contractId), abi.arc72);
 		const approval = await nft.arc72_approve(zeroAddress, exactTokenId(token.tokenId));
 		extra.push({ ...approval.obj });
 	}
@@ -59,7 +59,7 @@ export async function prepareMarketplaceCancel(token: Token, seller: string) {
 	if (!plan) return null;
 	try {
 		const txns = decodeTransactions(plan.txns);
-		const approval = txns.find((tx) => tx.appIndex === token.contractId);
+		const approval = txns.find((tx) => tx.appIndex === Number(token.contractId));
 		if (!approval?.group) return null;
 		const group = Buffer.from(approval.group);
 		if (!txns.every((tx) => tx.group && group.equals(tx.group))) return null;

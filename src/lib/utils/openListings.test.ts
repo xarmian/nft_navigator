@@ -208,12 +208,30 @@ test('a 17-transaction listing clears the first group that fits and never sends 
 			return success(batch.length + 1, 'delete');
 		}
 	});
-	assert.deepEqual(calls, ['list 40', 'list 0', 'delete 16', 'delete 8']);
+	assert.deepEqual(calls, ['list 40', 'list 0', 'list 40', 'delete 16', 'delete 8']);
 	assert.deepEqual(plan, {
 		kind: 'clear',
 		txns: success(9, 'delete').txns,
 		deletedIds: ids.slice(0, 8)
 	});
+});
+
+test('a combined group that fails once is built again before any listing is cleared', async () => {
+	const calls: string[] = [];
+	const selected = ids.slice(0, 2);
+	const plan = await planListing({
+		ids: selected,
+		buildListing: async (batch) => {
+			calls.push('list ' + batch.length);
+			return calls.length === 1 ? failure : success(5 + batch.length);
+		},
+		buildDeletes: async (batch) => {
+			calls.push('delete ' + batch.length);
+			return success(batch.length);
+		}
+	});
+	assert.deepEqual(calls, ['list 2', 'list 0', 'list 2']);
+	assert.deepEqual(plan, { kind: 'list', txns: success(7).txns, deletedIds: selected });
 });
 
 test('an empty group is unusable and a failed last delete returns a retry message', async () => {
