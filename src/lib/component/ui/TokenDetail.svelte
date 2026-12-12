@@ -110,6 +110,10 @@
         return false;
     }
 
+    function closeMenu() {
+        showMenu = false;
+    }
+
     function handleClickOutside(event: MouseEvent) {
         const target = event.target as Node;
         if (menuRef && !menuRef.contains(target)) {
@@ -307,6 +311,7 @@
     }
 
     function sendToken() {
+        closeMenu();
         if (isTokenOwner || isTokenApproved) {
             sendTokenModalType = 'send';
             showSendTokenModal = true;
@@ -314,13 +319,20 @@
     }
 
     function approveToken() {
+        closeMenu();
         if (isTokenOwner) {
             sendTokenModalType = 'approve';
             showSendTokenModal = true;
         }
     }
 
+    function openNautilus() {
+        closeMenu();
+        window.open(`https://nautilus.sh/#/collection/${token.contractId}/token/${token.tokenId}`, '_blank');
+    }
+
     async function cancelListing() {
+        closeMenu();
         if (listing && listing.source === 'arcpay') {
             const ticket = arcpayGate.tryStart();
             if (ticket === null) { arcpayNotice = walletBusyNotice; return; }
@@ -374,6 +386,7 @@
     }
 
     function buyToken() {
+        closeMenu();
         if (listing?.source === 'arcpay') return buyArcpay(listing);
         const selected = nautilusPurchase(token, listing);
         if (!selected) return;
@@ -431,6 +444,7 @@
     }
 
     async function listArcpay() {
+        closeMenu();
         if (!browser) return;
         const ticket = arcpayGate.tryStart();
         if (ticket === null) { arcpayNotice = walletBusyNotice; return; }
@@ -929,8 +943,8 @@
                         {#if !listing || (listing && listing.source !== 'arcpay')}
                             <div class="border-t border-white/10 p-2">
                                 <span
-                                   on:click|stopPropagation|preventDefault={() => window.open(`https://nautilus.sh/#/collection/${token.contractId}/token/${token.tokenId}`, '_blank')}
-                                   on:keydown|stopPropagation|preventDefault={(e) => e.key === 'Enter' && window.open(`https://nautilus.sh/#/collection/${token.contractId}/token/${token.tokenId}`, '_blank')}
+                                   on:click|stopPropagation|preventDefault={openNautilus}
+                                   on:keydown|stopPropagation|preventDefault={(e) => e.key === 'Enter' && openNautilus()}
                                    class="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/90 hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                                    role="link"
                                    tabindex="0">
@@ -975,8 +989,8 @@
                             </button>
                             
                             <span
-                               on:click|stopPropagation|preventDefault={() => window.open(`https://nautilus.sh/#/collection/${token.contractId}/token/${token.tokenId}`, '_blank')}
-                               on:keydown|stopPropagation|preventDefault={(e) => e.key === 'Enter' && window.open(`https://nautilus.sh/#/collection/${token.contractId}/token/${token.tokenId}`, '_blank')}
+                               on:click|stopPropagation|preventDefault={openNautilus}
+                               on:keydown|stopPropagation|preventDefault={(e) => e.key === 'Enter' && openNautilus()}
                                class="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/90 hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
                                role="link"
                                tabindex="0">
