@@ -12,7 +12,7 @@
     import CollectionStats from './components/CollectionStats.svelte';
     import CollectionTabs from './components/CollectionTabs.svelte';
     import {
-        appendTokenPage, isBurned, isPagedTab, tabCursor, tabFromSubpage,
+        appendTokenPage, isBurned, isPagedTab, keepLoadedListings, tabCursor, tabFromSubpage,
         tabNames, tabPath, tokenFilters, tokenPages, type PagedTab
     } from '$lib/utils/collectionTabs';
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
@@ -33,10 +33,20 @@
     let listings: Listing[] = data.listings;
     let listingsNextToken = data.listingsNextToken;
     let listingsExpanded = false;
-    // The route refreshes page one on navigation. Keep appended listings and their cursor together.
-    $: if (!listingsExpanded) {
-        listings = data.listings;
-        listingsNextToken = data.listingsNextToken;
+    let listingsTab = data.subpage;
+    const listingRequests = createLatestGate();
+    $: refreshListings(data);
+
+    // Keep appended listings and their cursor together
+    function refreshListings(next: PageData) {
+        const keep = keepLoadedListings(listingsExpanded, listingsTab, next.subpage);
+        listingsTab = next.subpage;
+        if (keep) return;
+        // A page still loading continues the list this replaces
+        listingRequests.begin();
+        listings = next.listings;
+        listingsNextToken = next.listingsNextToken;
+        listingsExpanded = false;
     }
     let filteredTokens = [] as Token[];
     // The collection Ranking was loaded for, and the one whose full load is in flight;
@@ -313,6 +323,7 @@
                 if (!destroyed && requests[tab].isLatest(ticket)) status[tab] = 'loaded';
             }
         } else if (cursor && tab === 'forsale') {
+            const ticket = listingRequests.begin();
             loadingListings = true;
             try {
                 const response = await getListingsWithPagination({
@@ -323,7 +334,7 @@
                     limit: 50,
                     nextToken: cursor
                 });
-                if (destroyed) return;
+                if (destroyed || !listingRequests.isLatest(ticket)) return;
                 const added = response.listings.filter(l =>
                     !listings.some(existing => existing.transactionId === l.transactionId)
                 );

@@ -85,3 +85,9 @@ export function appendTokenPage<T extends { tokenId: string }>(
 		nextToken: more.nextToken
 	};
 }
+
+// A tab change reloads the route too, and must not drop listings loaded past page one.
+// A reload of the same tab follows a purchase or a wallet change, so page one replaces them.
+export function keepLoadedListings(expanded: boolean, shownTab: string, nextTab: string): boolean {
+	return expanded && shownTab !== nextTab;
+}

@@ -84,3 +84,10 @@ test('only same-collection tab navigation bypasses the blocking spinner', () => 
 	);
 	assert.equal(tabs.isCollectionTabChange(null, all), false);
 });
+
+test('extra loaded listings survive a tab change but not a refresh of the same tab', () => {
+	assert.equal(tabs.keepLoadedListings(true, 'forsale', 'tokens'), true);
+	// After a purchase the route reloads in place; the sold listing must not stay for sale.
+	assert.equal(tabs.keepLoadedListings(true, 'forsale', 'forsale'), false);
+	assert.equal(tabs.keepLoadedListings(false, 'forsale', 'tokens'), false);
+});
