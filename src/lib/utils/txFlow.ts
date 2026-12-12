@@ -65,6 +65,63 @@ export function classifyBuyerOwner(initial: string, observed: string | undefined
 	return classifyOwner(initial, observed, buyer);
 }
 
+export const walletBusyNotice = 'Another transaction is still waiting on your wallet. Wait for it to finish, then try again.';
+export const stoppedWaitingNotice = 'Stopped waiting. A wallet request may still be in progress. Check your wallet and the explorer before trying again.';
+export const listingMismatchNotice = 'This listing does not match the token shown. Reload the page and try again.';
+
+export function arcpayBuyNotice(
+	current: { contractId: number; tokenId: string },
+	purchased: { contractId: number; tokenId: string; metadata?: { name?: string } },
+	message: string,
+	formatName: (name: string, tokenId: string) => string
+): string {
+	if (sameTokenKey(current, purchased)) return message;
+	const name = purchased.metadata?.name?.trim();
+	const label = name ? formatName(name, purchased.tokenId) : `Token ${purchased.tokenId}`;
+	return `${label}: ${message}`;
+}
+
+type ArcpayBuyResult<T> =
+	| { status: 'stopped' }
+	| { status: 'not-submitted'; notice: string }
+	| { status: 'confirmed'; token: T }
+	| { status: 'unexpected'; token: T; notice: string }
+	| { status: 'pending'; token: T | undefined; notice: string };
+
+export async function runArcpayBuy<T extends { owner: string }>(opts: {
+	buy: () => Promise<string | undefined>;
+	read: () => Promise<T | undefined>;
+	initialOwner: string;
+	buyer: string | undefined;
+	onSubmitted: () => void;
+	shouldStop: () => boolean;
+	sleep?: (ms: number) => Promise<void>;
+}): Promise<ArcpayBuyResult<T>> {
+	const txId = await opts.buy();
+	if (opts.shouldStop()) return { status: 'stopped' };
+	if (!hasArcpayResult(txId)) return { status: 'not-submitted', notice: 'No transaction was submitted.' };
+
+	opts.onSubmitted();
+	const { stopped, value: token } = await pollUntil({
+		attempts: 12,
+		delayMs: 2000,
+		sleep: opts.sleep,
+		shouldStop: opts.shouldStop,
+		read: opts.read,
+		isDone: t => !!t && t.owner !== opts.initialOwner
+	});
+	if (stopped || opts.shouldStop()) return { status: 'stopped' };
+
+	const status = classifyBuyerOwner(opts.initialOwner, token?.owner, opts.buyer);
+	if (token && status === 'confirmed') return { status, token };
+	if (token && status === 'unexpected') {
+		// The Arcpay window has its own account picker, so the buyer may not be the connected wallet.
+		const owner = `${token.owner.slice(0, 8)}...${token.owner.slice(-8)}`;
+		return { status, token, notice: `The token now belongs to ${owner}, not to the wallet connected here. If you chose that account in the Arcpay window, the purchase is complete. If not, check the transaction in the explorer.` };
+	}
+	return { status: 'pending', token, notice: 'The purchase has not been confirmed yet. It may still complete.' };
+}
+
 export function countPending(initial: string[], observed: (string | undefined)[]): number {
 	return initial.filter((value, i) => classifyChange(value, observed[i]) === 'pending').length;
 }

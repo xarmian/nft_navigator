@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
-    import { hasArcpayResult, pollUntil, sharedTxGate, classifyBuyerOwner, tokenAfterSend } from '$lib/utils/txFlow';
+    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, sameTokenKey, arcpayBuyNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
@@ -57,7 +57,6 @@
     let arcpayNotice: string | null = null;
     let arcpayRun = 0;
     const arcpayGate = sharedTxGate;
-    let arcpayBusy = false;
     let activeTab = 'details';
     let mintDate: string | null = null;
     let mintDateTime: string | null = null;
@@ -97,7 +96,21 @@
             (navigator.maxTouchPoints > 0);
     });
 
-    onMount(() => arcpayGate.subscribe(busy => { arcpayBusy = busy; }));
+    onMount(() => arcpayGate.subscribe(busy => {
+        if (busy) return;
+        waitingForConfirmationModal = false;
+        if (arcpayNotice === walletBusyNotice) arcpayNotice = null;
+    }));
+
+    function stopWaiting() {
+        if (arcpayNotice !== walletBusyNotice) return;
+        if (!arcpayGate.busy) {
+            arcpayNotice = null;
+            return;
+        }
+        arcpayGate.abandon();
+        arcpayNotice = stoppedWaitingNotice;
+    }
 
     onDestroy(() => {
         arcpayRun++;
@@ -106,14 +119,17 @@
 
     async function getMarketData() {
         if (!browser) return;
+        const lookupToken = token;
 
-        if (token?.marketData) {
-            listing = token.marketData;
+        if (lookupToken?.marketData) {
+            listing = lookupToken.marketData;
         } else {
-            const arcpayListing = token.approved !== zeroAddress ? await getTokenListing(token) : null;
-            
+            const arcpayListing = lookupToken.approved !== zeroAddress ? await getTokenListing(lookupToken) : null;
+            if (token !== lookupToken) return;
+
             if (arcpayListing) {
                 const processedListing = await processArcpayListing(arcpayListing);
+                if (token !== lookupToken) return;
                 if (processedListing) {
                     listing = processedListing.listing;
                     currency = processedListing.currency;
@@ -121,14 +137,15 @@
                 }
             }
             else {
-                const marketUrl = `${indexerBaseURL}/mp/listings?collectionId=${token.contractId}&tokenId=${token.tokenId}&active=true`;
+                const marketUrl = `${indexerBaseURL}/mp/listings?collectionId=${lookupToken.contractId}&tokenId=${lookupToken.tokenId}&active=true`;
                 try {
                     const marketData = await fetch(marketUrl).then((response) => response.json());
+                    if (token !== lookupToken) return;
                     if (marketData.listings.length > 0) {
                         const marketToken = marketData.listings[0];
                         if (marketToken && !marketToken.sale) {
                             // check if token owner == marketToken.seller and mpContract id still approved to sell token
-                            if (token.owner === marketToken.seller && token.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId))) {
+                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId))) {
                                 listing = marketToken;
                             }
                         }
@@ -141,13 +158,17 @@
         }
 
         if (listing) {
-            currency = await getCurrency(listing.currency);
+            const currentListing = listing;
+            const nextCurrency = await getCurrency(currentListing.currency);
+            if (token !== lookupToken || listing !== currentListing) return;
+            currency = nextCurrency;
         }
     }
 
     $: {
         if (token) {
             listing = token?.marketData??null;
+            currency = null;
             if (token.approved != zeroAddress) {
                 getMarketData();
             }
@@ -238,8 +259,7 @@
     async function cancelListing() {
         if (listing && listing.source === 'arcpay') {
             const ticket = arcpayGate.tryStart();
-            if (ticket === null) { arcpayNotice = 'Another transaction is still waiting on your wallet. Wait for it to finish, then try again.'; return; }
-            arcpayBusy = true;
+            if (ticket === null) { arcpayNotice = walletBusyNotice; return; }
             const myRun = ++arcpayRun;
             arcpayNotice = null;
             waitingForConfirmationModal = false;
@@ -273,7 +293,6 @@
                 arcpayNotice = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
             } finally {
                 arcpayGate.end(ticket);
-                arcpayBusy = arcpayGate.busy;
                 if (myRun === arcpayRun) waitingForConfirmationModal = false;
             }
         }
@@ -298,8 +317,7 @@
     async function listArcpay() {
         if (!browser) return;
         const ticket = arcpayGate.tryStart();
-        if (ticket === null) { arcpayNotice = 'Another transaction is still waiting on your wallet. Wait for it to finish, then try again.'; return; }
-        arcpayBusy = true;
+        if (ticket === null) { arcpayNotice = walletBusyNotice; return; }
         const myRun = ++arcpayRun;
         arcpayNotice = null;
         waitingForConfirmationModal = false;
@@ -361,7 +379,6 @@
             arcpayNotice = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
         } finally {
             arcpayGate.end(ticket);
-            arcpayBusy = arcpayGate.busy;
             if (myRun === arcpayRun) waitingForConfirmationModal = false;
         }
     }
@@ -370,52 +387,40 @@
         evt.preventDefault();
         if (!browser) return false;
         if (!listing || listing.source !== 'arcpay') return false;
+        const purchasedToken = token;
+        if (!sameTokenKey(purchasedToken, { contractId: listing.collectionId, tokenId: listing.tokenId })) {
+            arcpayNotice = listingMismatchNotice;
+            return false;
+        }
         const ticket = arcpayGate.tryStart();
-        if (ticket === null) { arcpayNotice = 'Another transaction is still waiting on your wallet. Wait for it to finish, then try again.'; return false; }
-        arcpayBusy = true;
+        if (ticket === null) { arcpayNotice = walletBusyNotice; return false; }
         const myRun = ++arcpayRun;
         arcpayNotice = null;
         waitingForConfirmationModal = false;
 
         try {
-            const initialOwner = token.owner;
-            const buyer = $selectedWallet?.address;
-            const txId = await buyTokenArcpay(listing.transactionId);
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return false;
-            if (!hasArcpayResult(txId)) {
-                arcpayNotice = 'No transaction was submitted.';
-                return false;
-            }
-            waitingForConfirmationModal = true;
-            const { contractId, tokenId } = token;
-            const result = await pollUntil({
-                attempts: 12,
-                delayMs: 2000,
-                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
+            const { contractId, tokenId, owner: initialOwner } = purchasedToken;
+            const listingId = listing.transactionId;
+            const result = await runArcpayBuy({
+                buy: () => buyTokenArcpay(listingId),
                 read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
-                isDone: (t) => !!t && t.owner !== initialOwner,
+                initialOwner,
+                buyer: $selectedWallet?.address,
+                onSubmitted: () => { waitingForConfirmationModal = true; },
+                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
             });
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return false;
-            switch (classifyBuyerOwner(initialOwner, result.value?.owner, buyer)) {
-                case 'confirmed':
-                    token = result.value!;
-                    listing = null;
-                    break;
-                case 'unexpected':
-                    arcpayNotice = 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.';
-                    token = result.value!;
-                    break;
-                case 'pending':
-                    arcpayNotice = 'The purchase has not been confirmed yet. It may still complete.';
-                    if (result.value) token = result.value;
-                    break;
+            if ('notice' in result) arcpayNotice = arcpayBuyNotice(token, purchasedToken, result.notice, reformatTokenName);
+            if ('token' in result && result.token && sameTokenKey(token, result.token)) {
+                token = result.token;
+                if (result.status === 'confirmed') listing = null;
             }
-        } catch(err: any) {
+        } catch(err) {
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return false;
-            arcpayNotice = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
+            const message = (err as { message?: unknown } | null)?.message;
+            const notice = typeof message === 'string' ? message : 'The wallet service returned an error.';
+            arcpayNotice = arcpayBuyNotice(token, purchasedToken, notice, reformatTokenName);
         } finally {
             arcpayGate.end(ticket);
-            arcpayBusy = arcpayGate.busy;
             if (myRun === arcpayRun) waitingForConfirmationModal = false;
         }
 
@@ -675,8 +680,8 @@
                                 {#if isTokenOwner || isTokenApproved}
                                     <div class="flex gap-2">
                                         {#if (!listing || (listing && listing.source === 'arcpay'))}
-                                            <button on:click={listArcpay} disabled={arcpayBusy}
-                                                class="disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md">
+                                            <button on:click={listArcpay}
+                                                class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md">
                                                 <div class="flex items-center gap-2">
                                                     <i class="fas fa-tag"></i>
                                                     {#if listing}
@@ -700,8 +705,8 @@
                                         {/if}
 
                                         {#if listing}
-                                            <button on:click={cancelListing} disabled={listing.source === 'arcpay' && arcpayBusy}
-                                                    class="disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-all duration-300 shadow hover:shadow-md">
+                                            <button on:click={cancelListing}
+                                                    class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-all duration-300 shadow hover:shadow-md">
                                                 <i class="fas fa-times"></i>
                                                 <span>Cancel Listing</span>
                                             </button>
@@ -732,8 +737,8 @@
                                     </div>
                                 {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner}
                                     <div class="flex gap-2">
-                                        <button on:click={listing.source !== 'arcpay' ? buyToken : buyArcpay} disabled={listing.source === 'arcpay' && arcpayBusy}
-                                                class="disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl">
+                                        <button on:click={listing.source !== 'arcpay' ? buyToken : buyArcpay}
+                                                class="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl">
                                             <i class="fas fa-shopping-cart"></i>
                                             <div class="flex items-center gap-2">
                                                 <span>Buy Now</span>
@@ -937,6 +942,9 @@
             <div class="text-center space-y-4">
                 <div class="text-gray-600 dark:text-gray-300">{arcpayNotice}</div>
                 <button on:click={() => { arcpayNotice = null; }} class="min-h-[44px] px-6 bg-blue-500 text-white rounded-md">Close</button>
+                {#if arcpayNotice === walletBusyNotice}
+                    <button type="button" class="block mx-auto mt-2 min-h-[44px] text-sm text-gray-500 underline" on:click={stopWaiting}>Stop waiting</button>
+                {/if}
             </div>
         </div>
     </div>
