@@ -4,6 +4,7 @@ import { verifyToken } from 'avm-wallet-svelte';
 import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
 import { readLoungeMessages } from '$lib/utils/loungeFeed';
+import { messageHasComment, parseCollectionId, parseCommentId } from '$lib/utils/loungeIds';
 import { error, redirect } from '@sveltejs/kit';
 import type { IPoll } from '$lib/data/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -33,7 +34,10 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 
 export const actions = {
   postMessage: async ({ request, params, cookies, locals }) => {
-    const { cid } = params;
+    const cid = parseCollectionId(params.cid.split('/')[0]);
+    if (cid === null) {
+      error(400, { message: 'Invalid collection ID.' });
+    }
     const formData = await request.formData();
 
     // get token from cookie avm-wallet-token
@@ -44,7 +48,7 @@ export const actions = {
     const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     // validate user can access collection
-    const ownsToken = (walletId && cid) ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
+    const ownsToken = walletId ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
 
     if (!isValid || !ownsToken || !walletId) {
       error(401, { message: 'Invalid authorization token. Please re-authenticate and try again.' });
@@ -70,7 +74,7 @@ export const actions = {
     }
 
     const message = {
-      collectionId: Number(cid),
+      collectionId: cid,
       walletId: walletId,
       message: formData.get('message')?.toString() ?? '',
       private: formData.get('privacy') === 'Private',
@@ -154,10 +158,10 @@ export const actions = {
   postReaction: async ({ request, cookies, locals }) => {
     const formData = await request.formData();
     const messageId = Number(formData.get('messageId')?.toString()) ?? 0;
-    const commentId = Number(formData.get('commentId')?.toString()) ?? 0;
+    const commentId = parseCommentId(formData.get('commentId'));
     const reaction = formData.get('reaction')?.toString() || undefined;
 
-    if (messageId === 0 || !reaction) {
+    if (messageId === 0 || commentId === undefined || !reaction) {
       error(400, { message: 'Invalid reaction data. Please try again.' });
     }
 
@@ -178,8 +182,12 @@ export const actions = {
       error(401, { message: 'Invalid authorization token. Please re-authenticate and try again.' });
     }
 
+    if (commentId !== null && !messageHasComment(message, commentId)) {
+      error(400, { message: 'Invalid reaction data. Please try again.' });
+    }
+
    // post reaction to supabase
-    await postReaction(messageId, (commentId == 0 ? null : commentId), walletId, parseInt(reaction));
+    await postReaction(messageId, commentId, walletId, parseInt(reaction));
 
     const action = {
       action: 'post_reaction',

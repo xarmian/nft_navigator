@@ -4,18 +4,18 @@ import { getMessages, postMessage, getMessage, saveAction, getAction, storeMessa
 import { verifyToken } from 'avm-wallet-svelte';
 import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
+import { parseCollectionId } from '$lib/utils/loungeIds';
 import { error } from '@sveltejs/kit';
 import { v4 as uuidv4 } from 'uuid';
 import type { IPoll } from '$lib/data/types';
 import { getNFD } from '$lib/utils/nfd';
 
 export const GET: RequestHandler = async ({ params, cookies, url }) => {
-    const { cid } = params;
-    const limit = 100;
-
-    if (!cid || cid === 'undefined') {
+    const cid = parseCollectionId(params.cid);
+    if (cid === null) {
         throw error(400, 'Invalid collection ID');
     }
+    const limit = 100;
 
     // Get token from cookie avm-wallet-token
     const walletId = cookies.get('avm-wallet');
@@ -25,10 +25,10 @@ export const GET: RequestHandler = async ({ params, cookies, url }) => {
     const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     // Validate user can access collection
-    const ownsToken = (walletId && cid) ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
+    const ownsToken = walletId ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
 
     // Fetch messages from supabase
-    const messages = await getMessages(cid, null, (isValid && ownsToken), walletId, limit);
+    const messages = await getMessages(String(cid), null, (isValid && ownsToken), walletId, limit);
 
     // Get NFD data for all wallets in messages
     const wallets = Array.from(new Set(messages.map(m => m.walletId).concat(messages.flatMap(m => m.comments?.map(c => c.walletId) ?? []))));
@@ -41,7 +41,10 @@ export const GET: RequestHandler = async ({ params, cookies, url }) => {
 };
 
 export const POST: RequestHandler = async ({ request, params, cookies, locals }) => {
-    const { cid } = params;
+    const cid = parseCollectionId(params.cid);
+    if (cid === null) {
+        throw error(400, 'Invalid collection ID');
+    }
     const formData = await request.formData();
 
     // Get token from cookie avm-wallet-token
@@ -52,7 +55,7 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
     const isValid = await isWalletVerified(walletId, token, verifyToken);
 
     // Validate user can access collection
-    const ownsToken = (walletId && cid) ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
+    const ownsToken = walletId ? (await getTokens({ owner: walletId, contractId: cid })).length > 0 : false;
 
     if (!isValid || !ownsToken || !walletId) {
         throw error(401, 'Invalid authorization token. Please re-authenticate and try again.');
@@ -78,7 +81,7 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
     }
 
     const message = {
-        collectionId: Number(cid),
+        collectionId: cid,
         walletId: walletId,
         message: formData.get('message')?.toString() ?? '',
         private: formData.get('privacy') === 'Private',

@@ -75,6 +75,12 @@ test('myfeed includes private posts once per collection for a verified owner', a
 	});
 });
 
+for (const cid of [',', ' ', 'abc', '42abc']) {
+	test(`invalid collection ID "${cid}" skips all reads for a verified wallet`, async () => {
+		assert.deepEqual(await readFeed(cid, verified, [42]), { calls: [], messages: [] });
+	});
+}
+
 for (const messageId of [null, '17']) {
 	const page = messageId ? 'message' : 'collection';
 	for (const [name, wallet] of Object.entries({ guest, unverified })) {

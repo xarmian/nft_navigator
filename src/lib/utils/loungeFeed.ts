@@ -1,6 +1,8 @@
 import type { NMessage, Token } from '$lib/data/types';
 import type { getMessages } from '$lib/supabase-server';
 import type { getTokensParams } from './indexer';
+// @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
+import { parseCollectionId } from './loungeIds.ts';
 
 type LoungeFeed = {
 	cid: string;
@@ -30,8 +32,11 @@ export async function readLoungeMessages(
 		return getMessages(collectionIds, null, isValid, walletId, limit);
 	}
 
-	if (!walletId || !isValid) return getMessages(cid, messageId, false, walletId, limit);
+	const id = parseCollectionId(cid);
+	if (id === null) return [];
+	const collectionId = String(id);
+	if (!walletId || !isValid) return getMessages(collectionId, messageId, false, walletId, limit);
 
-	const tokens = await getTokens({ owner: walletId, contractId: cid });
-	return getMessages(cid, messageId, tokens.length > 0, walletId, limit);
+	const tokens = await getTokens({ owner: walletId, contractId: collectionId });
+	return getMessages(collectionId, messageId, tokens.length > 0, walletId, limit);
 }
