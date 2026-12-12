@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { SvelteToast, toast } from '@zerodevx/svelte-toast';
+	import { SvelteToast } from '@zerodevx/svelte-toast';
 	import { DarkMode } from 'flowbite-svelte';
 	import Icon from '$lib/assets/android-chrome-192x192.png';
-	import { Web3Wallet, selectedWallet, setOnAddHandler, setOnAuthHandler, showWalletList } from 'avm-wallet-svelte';
+	import { Web3Wallet, selectedWallet, showWalletList } from 'avm-wallet-svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import CollectionSearch from '$lib/component/ui/Search.svelte';
 	import { page } from '$app/stores';
@@ -47,62 +47,6 @@
 			Cookies.remove('avm-wallet');
 		}
     });
-
-	setOnAddHandler(async () => {
-		/*const response = await fetch('/api/quests', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify({
-				action: 'connect_wallet',
-				wallets: wallets,
-			}),
-		});
-
-		if (!response.ok) {
-			console.error('Failed to send wallet data to backend', await response.text());
-		}
-		else {
-			const data = await response.json();
-			if (data.isFirstAction) {
-				showConfetti.set(true);
-				toast.push('Congratulations! The Connect Wallet Quest has been Completed!');
-				setTimeout(() => showConfetti.set(false), 10000);
-			}
-		}*/
-	});
-
-	setOnAuthHandler(async () => {
-		/*const response = await fetch('/api/quests', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-			},
-			body: JSON.stringify({
-				action: 'auth_wallet',
-				wallet: wallet,
-			}),
-		});
-
-		if (!response.ok) {
-			console.error('Failed to send wallet data to backend', await response.text());
-		}
-		else {
-			const data = await response.json();
-			if (data.isFirstAction) {
-				showConfetti.set(true);
-				toast.push('Congratulations! The Authenticate Wallet Quest has been Completed!');
-				setTimeout(() => {
-					invalidateAll();
-					showConfetti.set(false)
-				}, 10000);
-			}
-			else {
-				invalidateAll();
-			}
-		}*/
-	});
 
 	// Open the header wallet picker when a page asks for it.
 	// On phones the picker lives in the menu panel, so open the menu first.
