@@ -153,11 +153,12 @@
                 salePriceAU = validatePrice();
                 if (salePriceAU === undefined) return;
 
+                const enforceRoyalties = shouldEnforceRoyalties(contractId, [TOKEN_NAUT_VOI_STAKING]);
                 const listingToken: NFTIndexerTokenI = {
                     contractId: Number(contractId),
                     tokenId: Number(tokenId),
                     owner: submittedToken.owner,
-                    metadata: listingMetadata(submittedToken.metadata),
+                    metadata: listingMetadata(submittedToken.metadata, enforceRoyalties),
                     metadataURI: submittedToken.metadataURI,
                     "mint-round": Number(submittedToken.mintRound),
                     approved: submittedToken.approved,
@@ -175,7 +176,7 @@
                         wrappedNetworkTokenId: TOKEN_WVOI2, // number 
                         mpContractId: ctcInfoMp206, // number 
                         extraTxns: [], // extra transaction to include before listing txn (optional)
-                        enforceRoyalties: shouldEnforceRoyalties(contractId, [TOKEN_NAUT_VOI_STAKING]), // include royalty payout in listing (optional, default=false)
+                        enforceRoyalties, // include royalty payout in listing (optional, default=false)
                         skipEnsure: true, // skip ensure (optional, default=false)
                         listingsToDelete: listingAtSubmit ? [listingAtSubmit as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
                     }

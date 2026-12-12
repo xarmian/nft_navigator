@@ -11,10 +11,34 @@ function validRoyalties(value: unknown): value is string {
 	return value === encoded || value + '=' === encoded;
 }
 
-export function listingMetadata(metadata?: { royalties?: unknown }): string {
+/** No royalty. The marketplace contract needs the three creator shares to add up to 10000. */
+function noRoyalties(): string {
+	const record = Buffer.alloc(royaltyBytes);
+	record.writeUInt16BE(10000, 2);
+	return record.toString('base64');
+}
+
+// Pages add these to a token, so they do not show that its own metadata loaded.
+const addedByPages = ['envoiName', 'envoiMetadata', 'displayName'];
+
+/**
+ * The metadata string for ulujs mp.list. When royalties are enforced, a token whose metadata did not
+ * load is refused: it looks the same as a token with no royalties, and the creator would lose theirs.
+ */
+export function listingMetadata(
+	metadata: { royalties?: unknown } | null | undefined,
+	enforceRoyalties = true
+): string {
+	const loaded =
+		typeof metadata === 'object' &&
+		Object.keys(metadata ?? {}).some((key) => !addedByPages.includes(key));
+	if (enforceRoyalties && !loaded) {
+		throw new Error("This token's details could not be loaded, so its royalties are unknown. Please try again later.");
+	}
+
 	let royalties = metadata?.royalties;
 	if (royalties === undefined || royalties === null || royalties === '') {
-		royalties = Buffer.alloc(royaltyBytes).toString('base64');
+		royalties = noRoyalties();
 	} else if (!validRoyalties(royalties)) {
 		throw new Error('This token has invalid royalty data.');
 	}

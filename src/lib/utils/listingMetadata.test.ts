@@ -46,25 +46,42 @@ test('keeps valid unpadded base64 intact', () => {
 	assert.deepEqual(decodeRoyalties(result.royalties), decodeRoyalties(encoded));
 });
 
+const noRoyalties = {
+	royaltyPercent: 0,
+	royaltyPoints: 0,
+	// The marketplace contract refuses a listing unless the three shares add up to 10000.
+	creator1Points: 10000,
+	creator2Points: 0,
+	creator3Points: 0,
+	creator1Address: zeroAddress,
+	creator2Address: zeroAddress,
+	creator3Address: zeroAddress,
+	creatorAddressCount: 0
+};
+
 for (const [label, metadata] of [
-	['missing metadata', undefined],
-	['missing royalties', {}],
-	['null royalties', { royalties: null }],
-	['empty royalties', { royalties: '' }]
+	['missing royalties', { name: 'Example' }],
+	['null royalties', { name: 'Example', royalties: null }],
+	['empty royalties', { name: 'Example', royalties: '' }]
 ] as const) {
-	test(`ulujs reads zero points and zero addresses for ${label}`, () => {
+	test(`ulujs reads no royalty and a full creator share for ${label}`, () => {
 		const result = JSON.parse(listingMetadata(metadata));
-		assert.deepEqual(decodeRoyalties(result.royalties || ''), {
-			royaltyPercent: 0,
-			royaltyPoints: 0,
-			creator1Points: 0,
-			creator2Points: 0,
-			creator3Points: 0,
-			creator1Address: zeroAddress,
-			creator2Address: zeroAddress,
-			creator3Address: zeroAddress,
-			creatorAddressCount: 0
-		});
+		assert.deepEqual(decodeRoyalties(result.royalties || ''), noRoyalties);
+	});
+}
+
+for (const [label, metadata] of [
+	['undefined', undefined],
+	['null', null],
+	['empty', {}],
+	['only what the page added', { envoiName: 'bob.voi', envoiMetadata: {}, displayName: 'bob.voi' }]
+] as const) {
+	test(`refuses to list when the metadata did not load: ${label}`, () => {
+		assert.throws(() => listingMetadata(metadata), /details could not be loaded/i);
+	});
+	test(`lists a royalty-exempt token without its metadata: ${label}`, () => {
+		const result = JSON.parse(listingMetadata(metadata, false));
+		assert.deepEqual(decodeRoyalties(result.royalties || ''), noRoyalties);
 	});
 }
 
@@ -78,6 +95,11 @@ for (const [label, royalties] of [
 		assert.throws(() => listingMetadata({ royalties }), /invalid royalty data/i);
 	});
 }
+
+test('refuses to list when the metadata is still text', () => {
+	const text = JSON.stringify({ royalties: encoded }) as unknown as { royalties?: unknown };
+	assert.throws(() => listingMetadata(text), /details could not be loaded/i);
+});
 
 test('exempts a collection from royalties by its contract id, as a number or a string', () => {
 	assert.equal(shouldEnforceRoyalties(421076, [421076]), false);
