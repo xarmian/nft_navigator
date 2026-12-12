@@ -1,11 +1,7 @@
 const released = new Set<HTMLDialogElement>();
 let latestRelease = 0;
-let pendingRestore: MutationObserver | undefined;
-
-function cancelPendingRestore() {
-	pendingRestore?.disconnect();
-	pendingRestore = undefined;
-}
+let running = false;
+const observed = new WeakSet<Element>();
 
 function switchDialogs(root: ParentNode, dialogs: Iterable<HTMLDialogElement>, restore: boolean) {
 	const focused = ((root.ownerDocument ?? root) as Document).activeElement as HTMLElement | null;
@@ -42,30 +38,49 @@ function switchDialogs(root: ParentNode, dialogs: Iterable<HTMLDialogElement>, r
 	}
 }
 
-export function releaseTopLayer(root: ParentNode = document, coveringSelector?: string): () => void {
-	const release = ++latestRelease;
-	cancelPendingRestore();
-	switchDialogs(root, root.querySelectorAll('dialog'), false);
-	return function restore() {
-		if (release !== latestRelease || !released.size) return;
-		if (coveringSelector && root.querySelector(coveringSelector)) {
-			if (!pendingRestore) {
-				pendingRestore = new MutationObserver(restore);
-				pendingRestore.observe(root, { childList: true, subtree: true });
-			}
-			return;
+function restoreDialogs(root: ParentNode) {
+	if (!released.size) return;
+	// An earlier request may never settle. Restore its dialogs in current document order too.
+	const dialogs = [...released];
+	dialogs.sort((a, b) => {
+		try {
+			return a.compareDocumentPosition(b) & a.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+		} catch {
+			return 0;
 		}
-		cancelPendingRestore();
-		// An earlier request may never settle. Restore its dialogs in current document order too.
-		const dialogs = [...released];
-		dialogs.sort((a, b) => {
-			try {
-				return a.compareDocumentPosition(b) & a.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-			} catch {
-				return 0;
-			}
-		});
-		released.clear();
-		switchDialogs(root, dialogs, true);
+	});
+	released.clear();
+	switchDialogs(root, dialogs, true);
+}
+
+/**
+ * Makes open modal dialogs non-modal, so that a window elsewhere in the page can be used.
+ * Call the returned function when the request ends.
+ *
+ * `covering` names the elements the window is added to, and the window inside them. It can
+ * appear late, after another dialog opened or after the request failed, and it can stay open
+ * after the request ended, so the dialogs stay below it for as long as it is there.
+ */
+export function releaseTopLayer(root: ParentNode = document, covering?: { host: string; window: string }): () => void {
+	const release = ++latestRelease;
+	running = true;
+	const hosts = covering ? [...root.querySelectorAll(covering.host)] : [];
+	const update = () => {
+		if (covering && hosts.some(host => host.querySelector(covering.window))) {
+			switchDialogs(root, root.querySelectorAll('dialog'), false);
+		} else if (!running) {
+			restoreDialogs(root);
+		}
+	};
+	for (const host of hosts) {
+		if (observed.has(host)) continue;
+		observed.add(host);
+		new MutationObserver(update).observe(host, { childList: true, subtree: true });
+	}
+	switchDialogs(root, root.querySelectorAll('dialog'), false);
+	return () => {
+		if (release !== latestRelease) return;
+		running = false;
+		update();
 	};
 }
