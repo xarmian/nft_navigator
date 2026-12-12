@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { withEachKeys } from '$lib/utils/eachKeys';
+    import { sortCollections } from '$lib/utils/collectionSort';
     import type { PageData } from './$types';
     import { filters, collectionSort as sort } from '../../../stores/collection';
     import type { Collection } from '$lib/data/types';
@@ -111,29 +112,7 @@
                 }
             });
 
-            // apply sort.by and sort.direction to filterCollections
-            if ($sort.by === 'Randomize') {
-                filterCollections = filterCollections.sort(() => Math.random() - 0.5);
-            }
-            else {
-                if ($sort.by === 'Name') {
-                    filterCollections = filterCollections.sort((a: Collection, b: Collection) => {
-                        return JSON.parse(a.firstToken?.metadata??"{}")?.name.localeCompare(JSON.parse(b.firstToken?.metadata??"{}")?.name);
-                    });
-                } else if ($sort.by === 'Mint') {
-                    filterCollections = filterCollections.sort((a: Collection, b: Collection) => {
-                        return a.mintRound - b.mintRound;
-                    });
-                } else if ($sort.by === 'Popularity') {
-                    filterCollections = filterCollections.sort((a: Collection, b: Collection) => {
-                        return (a.popularity??0) - (b.popularity??0);
-                    });
-                }
-
-                if ($sort.direction === 'Descending') {
-                    filterCollections = filterCollections.reverse();
-                }
-            }
+            filterCollections = sortCollections(filterCollections, $sort.by, $sort.direction);
             // displayCount = ($userPreferences.cleanGridView) ? 24 : 12;
         }
     }
