@@ -15,3 +15,18 @@ export function classifyTokenLookup(ok: boolean, body: unknown, tokenId: string)
 	);
 	return match ? 'found' : 'missing';
 }
+
+type CollectionQuery = {
+	contractId?: string | number;
+	tokenId?: string;
+	owner?: string;
+	invalidate?: boolean;
+};
+
+export function isWholeCollectionQuery(params: CollectionQuery): boolean {
+	return Boolean(params.contractId && !params.tokenId && !params.owner);
+}
+
+export function canUseCollectionCache(params: CollectionQuery): boolean {
+	return isWholeCollectionQuery(params) && !params.invalidate;
+}

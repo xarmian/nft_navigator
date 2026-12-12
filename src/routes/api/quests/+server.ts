@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { saveAction, getAction } from '$lib/supabase-server';
 import { verifyToken } from 'avm-wallet-svelte';
+import { isWalletVerified } from '$lib/utils/walletAuth';
 import type { RequestHandler } from '@sveltejs/kit';
 
 type Wallet = {
@@ -35,7 +36,7 @@ export const POST: RequestHandler = async ({ request, cookies, locals }) => {
         // test wallet authentication
         const walletId = cookies.get('avm-wallet');
         const token = cookies.get(`avm-wallet-token-${walletId}`);
-        const isValid = (walletId && token) ? await verifyToken(walletId,token) : false;
+        const isValid = await isWalletVerified(walletId, token, verifyToken);
     
         if (!isValid) {
             return json({ 'success':'false', 'error':'invalid auth token' }, { status: 401 });
