@@ -57,7 +57,8 @@
     let latestToken: Token | undefined;
 
     let salePrice: number | null = null;
-    let invalidPrice = false;
+    let cancelling = false;
+    let returnToPriceEntry = false;
 
     $: imageUrl = (token && token.metadataURI) ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token?.metadata?.image ?? '';
 
@@ -80,14 +81,15 @@
             if (!listingCurrency) throw new Error('Currency details are unavailable. Please try again.');
             return toAtomicPrice(salePrice ?? NaN, listingCurrency.decimals);
         } catch (err) {
-            invalidPrice = true;
+            returnToPriceEntry = true;
             sendingError = err instanceof Error ? err.message : 'Enter a valid price.';
             sendingView = SendingView.Error;
         }
     }
 
     function confirmPrice() {
-        if (salePrice != null && salePrice !== 0 && validatePrice() !== undefined) {
+        cancelling = false;
+        if (validatePrice() !== undefined) {
             sendingView = SendingView.Confirm;
         }
     }
@@ -104,20 +106,19 @@
         try {
             sendingView = SendingView.Sending;
             let resp;
-            const doDelete = (salePrice??0) === 0 && listing;
-
-            const salePriceAU = doDelete ? '0' : validatePrice();
-            if (salePriceAU === undefined) return;
+            const doDelete = cancelling;
+            const listingAtSubmit = listing;
+            let salePriceAU: string | undefined;
             const { contractId, tokenId } = token;
             const seller = fromAddr;
 
-            if (doDelete && listing) {
-                // delete listing
-                /*const ctc = new mp(listing.mpContractId, algodClient, algodIndexer, {
-                    acc: { addr: fromAddr, sk: new Uint8Array() },
-                    simulate: true,
-                });
-                resp = await ctc.deleteListing(listing.mpListingId);*/
+            if (doDelete) {
+                if (!listingAtSubmit) {
+                    returnToPriceEntry = true;
+                    sendingError = 'This listing no longer exists.';
+                    sendingView = SendingView.Error;
+                    return;
+                }
 
                 const opts = {
                     acc: {
@@ -128,12 +129,13 @@
                     simulate: true,
                 }
 
-                const ctc = new arc72(token.contractId, algodClient, algodIndexer, opts);
-                resp = await ctc.arc72_approve(zeroAddress, Number(token.tokenId), true, true);
+                const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
+                resp = await ctc.arc72_approve(zeroAddress, Number(tokenId), true, true);
                 if (myRun !== run || !gate.isCurrent(ticket)) return;
             }
             else {
-                // create or update listing
+                salePriceAU = validatePrice();
+                if (salePriceAU === undefined) return;
 
                 // create a clone of token and decode royalties
                 const metadata = JSON.parse(JSON.stringify(token.metadata??'{}'));
@@ -167,9 +169,9 @@
                         wrappedNetworkTokenId: TOKEN_WVOI2, // number 
                         mpContractId: ctcInfoMp206, // number 
                         extraTxns: [], // extra transaction to include before listing txn (optional)
-                        enforceRoyalties: [TOKEN_NAUT_VOI_STAKING].includes(listing?.collectionId || 0) ? false : true, // include royalty payout in listing (optional, default=false) 
+                        enforceRoyalties: [TOKEN_NAUT_VOI_STAKING].includes(listingAtSubmit?.collectionId || 0) ? false : true, // include royalty payout in listing (optional, default=false)
                         skipEnsure: true, // skip ensure (optional, default=false)
-                        listingsToDelete: listing ? [listing as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
+                        listingsToDelete: listingAtSubmit ? [listingAtSubmit as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
                     }
                 );
                 if (myRun !== run || !gate.isCurrent(ticket)) return;
@@ -194,7 +196,7 @@
 
             const initialApproved = token.approved;
             const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
-            const submittedListing = {
+            const submittedListing = salePriceAU === undefined ? null : {
                 collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
                 price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
             };
@@ -222,7 +224,7 @@
                     // Keep an observed approval while waiting for the listings index to catch up.
                     const change = classifyTarget(initialApproved, current?.approved, expectedApproved);
                     if (change !== 'pending') approval = change;
-                    const matched = !doDelete && !!findConfirmedListing(listings, submittedListing);
+                    const matched = !!submittedListing && !!findConfirmedListing(listings, submittedListing);
                     return { current, approval, matched };
                 },
                 isDone: (state) => !!state && (doDelete
@@ -294,8 +296,13 @@
     function reset() {
         stopRun();
         sendingError = '';
-        sendingView = invalidPrice ? SendingView.Presend : SendingView.Confirm;
-        invalidPrice = false;
+        if (returnToPriceEntry) {
+            cancelling = false;
+            returnToPriceEntry = false;
+            sendingView = SendingView.Presend;
+        } else {
+            sendingView = SendingView.Confirm;
+        }
     }
 
     function close() {
@@ -346,11 +353,11 @@
                 </div>
                 {#if listing}
                     <div class="flex justify-center mt-4">
-                        <button on:click={() => { salePrice = 0; sendingView = SendingView.Confirm; }} class="w-52 h-10 bg-red-500 text-white rounded-md">Cancel Listing</button>
+                        <button on:click={() => { cancelling = true; sendingView = SendingView.Confirm; }} class="w-52 h-10 bg-red-500 text-white rounded-md">Cancel Listing</button>
                     </div>
                 {/if}
             {:else if sendingView === "confirm"}
-                {#if listingCurrency && salePrice}
+                {#if !cancelling && listingCurrency && salePrice != null && salePrice > 0}
                     <div class="flex flex-col items-center m-2">
                         <div class="text-lg font-bold">Please confirm the following transaction:</div>
                         <div class="mt-2 flex flex-col items-center">
@@ -372,7 +379,7 @@
                             <div class="text-sm text-gray-400">The selected address has no Voi. Please verify before sending.</div>
                         </div>
                     {/if}
-                {:else}
+                {:else if cancelling}
                     <div class="flex flex-col items-center m-2">
                         <div class="text-lg font-bold">Please confirm the following transaction:</div>
                         <div class="mt-2 flex flex-col items-center">

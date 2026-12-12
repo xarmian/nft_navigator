@@ -1,6 +1,6 @@
 export function toAtomicPrice(price: number, decimals: number): string {
-	if (!Number.isFinite(price) || price < 0) {
-		throw new Error('Enter a valid nonnegative price.');
+	if (!Number.isFinite(price) || price <= 0) {
+		throw new Error('Enter a price greater than zero.');
 	}
 	if (!Number.isSafeInteger(decimals) || decimals < 0) {
 		throw new Error('Currency details are unavailable. Please try again.');
