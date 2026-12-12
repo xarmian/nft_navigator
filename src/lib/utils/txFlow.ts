@@ -118,7 +118,7 @@ export async function runArcpayBuy<T extends { owner: string }>(opts: {
 	if (opts.bid) {
 		return {
 			status: 'bid-submitted',
-			notice: 'Your bid was submitted. The token changes owner only if your bid wins the auction.'
+			notice: 'Your auction transaction was submitted. The token goes to the winning bidder when the auction closes.'
 		};
 	}
 

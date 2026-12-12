@@ -455,7 +455,7 @@ test('runArcpayBuy reports a submitted bid without starting purchase confirmatio
 	});
 	assert.deepEqual(result, {
 		status: 'bid-submitted',
-		notice: 'Your bid was submitted. The token changes owner only if your bid wins the auction.'
+		notice: 'Your auction transaction was submitted. The token goes to the winning bidder when the auction closes.'
 	});
 	assert.deepEqual(events, ['buy']);
 });
