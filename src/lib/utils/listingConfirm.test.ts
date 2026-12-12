@@ -221,3 +221,14 @@ test('Arcpay rejects another ID, an inactive listing, or a different token', () 
 		assert.equal(isArcpayListingLive({ ...arcpay, ...change }, 'listing-1', token), false);
 	}
 });
+
+test('after an Arcpay poll a new owner wins, otherwise the latest approved read', () => {
+	const before = { owner: 'seller', approved: 'zero' };
+	const seen = { owner: 'seller', approved: 'market' };
+	const sold = { owner: 'buyer', approved: 'zero' };
+	assert.equal(tokenAfterArcpayPoll('seller', seen, sold), sold);
+	assert.equal(tokenAfterArcpayPoll('seller', seen, before), seen);
+	assert.equal(tokenAfterArcpayPoll('seller', undefined, before), before);
+	assert.equal(tokenAfterArcpayPoll('seller', seen, undefined), seen);
+	assert.equal(tokenAfterArcpayPoll('seller', undefined, undefined), undefined);
+});

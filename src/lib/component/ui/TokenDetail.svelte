@@ -2,7 +2,7 @@
     import type { Token, Collection, Listing, Currency } from '$lib/data/types';
     import TokenName from '$lib/component/ui/TokenName.svelte';
     import { hasArcpayResult, pollUntil, sharedTxGate, tokenAfterSend } from '$lib/utils/txFlow';
-    import { isArcpayListingLive } from '$lib/utils/listingConfirm';
+    import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from 'avm-wallet-svelte';
 	import SendTokenModal from './SendTokenModal.svelte';
@@ -347,8 +347,7 @@
                 isDone: (state) => !!state?.live,
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            // The last read can lag behind an earlier one that already showed the approval
-            const refreshedToken = approvedToken ?? result.value?.current;
+            const refreshedToken = tokenAfterArcpayPoll(submittedToken.owner, approvedToken, result.value?.current);
             if (refreshedToken) token = refreshedToken;
             if (result.done && result.value) {
                 try {

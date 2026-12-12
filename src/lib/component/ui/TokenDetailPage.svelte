@@ -2,7 +2,7 @@
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
     import { hasArcpayResult, pollUntil, sharedTxGate, classifyBuyerOwner, tokenAfterSend } from '$lib/utils/txFlow';
-    import { isArcpayListingLive } from '$lib/utils/listingConfirm';
+    import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
     import { requestWalletPicker } from '../../../stores/walletPicker';
@@ -335,8 +335,7 @@
                 isDone: (state) => !!state?.live,
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            // The last read can lag behind an earlier one that already showed the approval
-            const refreshedToken = approvedToken ?? result.value?.current;
+            const refreshedToken = tokenAfterArcpayPoll(submittedToken.owner, approvedToken, result.value?.current);
             if (refreshedToken) token = refreshedToken;
             if (result.done && result.value) {
                 try {

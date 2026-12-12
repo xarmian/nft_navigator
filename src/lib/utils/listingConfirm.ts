@@ -92,6 +92,18 @@ export function tokenForConfirmedListing(
 	return { ...(refreshed ?? submitted), approved: expected, marketData: null };
 }
 
+/**
+ * The token to show after an Arcpay poll. The last read can lag behind an earlier one that
+ * already showed the approval, but a read with a new owner is always newer.
+ */
+export function tokenAfterArcpayPoll<T extends Pick<Token, 'owner'>>(
+	submittedOwner: string,
+	approved: T | undefined,
+	last: T | undefined
+): T | undefined {
+	return last && last.owner !== submittedOwner ? last : (approved ?? last);
+}
+
 export function isArcpayListingLive(
 	listing: Pick<ArcpayListing, 'asset_id' | 'id' | 'status'>,
 	id: string,
