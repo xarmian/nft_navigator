@@ -9,6 +9,8 @@ type SubmittedListing = {
 	mpContractId: number;
 	price: string;
 	firstRound: number;
+	/** The marketplace listing this one replaces, when it is a re-price. */
+	replacedListingId?: number;
 };
 
 type IndexedListing = {
@@ -16,6 +18,7 @@ type IndexedListing = {
 	tokenId: number | string;
 	seller?: string;
 	mpContractId: number | string;
+	mpListingId?: number | string;
 	currency?: number | string;
 	price: number | string;
 	createRound?: number | string;
@@ -36,12 +39,14 @@ function sameInteger(value: number | string, expected: number | string) {
 export function findConfirmedListing(listings: IndexedListing[], submitted: SubmittedListing) {
 	const firstRound = unsignedInteger(submitted.firstRound);
 	if (firstRound === undefined || !submitted.seller) return;
+	const replaced = unsignedInteger(submitted.replacedListingId);
 
 	return listings.find((listing) => {
 		const round = unsignedInteger(listing.createRound);
 		return (
 			round !== undefined &&
 			round >= firstRound &&
+			(replaced === undefined || unsignedInteger(listing.mpListingId) !== replaced) &&
 			!listing.sale &&
 			!listing.delete &&
 			listing.seller === submitted.seller &&
@@ -63,6 +68,18 @@ export function classifyListing(
 	if (!pollFinished) return 'pending';
 	if (approvals.at(-1) === 'unexpected') return 'unexpected';
 	return approvals.includes('confirmed') ? 'confirmed' : 'pending';
+}
+
+/**
+ * Whether a run may report success. After an abandoned request for the same token, a changed
+ * approval could come from that request, so only the exact submitted listing counts.
+ */
+export function confirmsListing(
+	classification: ReturnType<typeof classifyTarget>,
+	matched: boolean,
+	afterAbandon: boolean
+) {
+	return classification === 'confirmed' && (matched || !afterAbandon);
 }
 
 export function tokenForConfirmedListing(

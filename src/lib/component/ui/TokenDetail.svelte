@@ -347,7 +347,8 @@
                 isDone: (state) => !!state?.live,
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            const refreshedToken = result.value?.current ?? approvedToken;
+            // The last read can lag behind an earlier one that already showed the approval
+            const refreshedToken = approvedToken ?? result.value?.current;
             if (refreshedToken) token = refreshedToken;
             if (result.done && result.value) {
                 try {

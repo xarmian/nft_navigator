@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Currency, Listing, Metadata, Token } from '$lib/data/types';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
-    import { classifyListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
+    import { classifyListing, confirmsListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
     import { getListings } from '$lib/utils/mimir';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
@@ -195,11 +195,12 @@
                 decodedTxns.push(tx);
             }
 
-            const initialApproved = token.approved;
+            const initialApproved = submittedToken.approved;
             const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
             const submittedListing = salePriceAU === undefined ? null : {
                 collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
                 price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
+                replacedListingId: listingAtSubmit?.mpContractId === ctcInfoMp206 ? listingAtSubmit.mpListingId : undefined,
             };
             walletOpen = true;
             const status = await signAndSendTransactions([decodedTxns]);
@@ -240,7 +241,7 @@
             const classification = doDelete
                 ? classifyTarget(initialApproved, result.value?.current?.approved, expectedApproved)
                 : classifyListing(approvals, !!result.value?.matched, true);
-            if (classification === 'confirmed' && afterAbandon) {
+            if (classification === 'confirmed' && !confirmsListing(classification, !!result.value?.matched, afterAbandon)) {
                 sendingView = SendingView.Pending;
                 return;
             }

@@ -5,8 +5,13 @@ import { classifyTarget } from './txFlow.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import * as confirmation from './listingConfirm.ts';
 
-const { findConfirmedListing, classifyListing, tokenForConfirmedListing, isArcpayListingLive } =
-	confirmation;
+const {
+	confirmsListing,
+	findConfirmedListing,
+	classifyListing,
+	tokenForConfirmedListing,
+	isArcpayListingLive
+} = confirmation;
 
 const submitted = {
 	collectionId: 15,
@@ -53,6 +58,22 @@ test('string fields match a later listing without losing atomic precision', () =
 
 test('a listing at the same price before the first valid round is stale', () => {
 	assert.equal(findConfirmedListing([{ ...listing, createRound: '199' }], submitted), undefined);
+});
+
+test('the listing being replaced never confirms its own re-price', () => {
+	const old = { ...listing, mpListingId: 5 };
+	const fresh = { ...listing, mpListingId: '6' };
+	const replacing = { ...submitted, replacedListingId: 5 };
+	assert.equal(findConfirmedListing([old], replacing), undefined);
+	assert.equal(findConfirmedListing([{ ...old, mpListingId: '5' }], replacing), undefined);
+	assert.equal(findConfirmedListing([old, fresh], replacing), fresh);
+});
+
+test('a run after an abandoned request needs the exact listing to confirm', () => {
+	assert.equal(confirmsListing('confirmed', false, false), true);
+	assert.equal(confirmsListing('confirmed', false, true), false);
+	assert.equal(confirmsListing('confirmed', true, true), true);
+	assert.equal(confirmsListing('pending', false, false), false);
 });
 
 test('only the submitted active listing matches', () => {
