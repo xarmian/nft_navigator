@@ -74,7 +74,10 @@ for (const [label, metadata] of [
 	['undefined', undefined],
 	['null', null],
 	['empty', {}],
-	['only what the page added', { envoiName: 'bob.voi', envoiMetadata: {}, displayName: 'bob.voi' }]
+	['envoi keys', { envoiName: 'bob.voi', envoiMetadata: {}, displayName: 'bob.voi' }],
+	['envoi keys and avatar', { envoiName: 'bob.voi', avatar: undefined, envoiMetadata: {} }],
+	['envoi keys and name', { name: 'bob.voi', envoiName: 'bob.voi', envoiMetadata: {} }],
+	['envoi keys and image', { envoiName: 'bob.voi', image: 'https://example.com/a.png' }]
 ] as const) {
 	test(`refuses to list when the metadata did not load: ${label}`, () => {
 		assert.throws(() => listingMetadata(metadata), /details could not be loaded/i);
@@ -105,4 +108,32 @@ test('exempts a collection from royalties by its contract id, as a number or a s
 	assert.equal(shouldEnforceRoyalties(421076, [421076]), false);
 	assert.equal(shouldEnforceRoyalties('421076', [421076]), false);
 	assert.equal(shouldEnforceRoyalties(421077, [421076]), true);
+});
+
+test('lists a resolved envoi name whose own metadata loaded', () => {
+	const own = { name: 'bob.voi', envoiName: 'bob.voi', avatar: undefined, envoiMetadata: {} };
+	const withRoyalties = JSON.parse(listingMetadata({ ...own, royalties: encoded }));
+	assert.equal(withRoyalties.royalties, encoded);
+	const without = JSON.parse(listingMetadata({ ...own, properties: {} } as object));
+	assert.deepEqual(decodeRoyalties(without.royalties), noRoyalties);
+});
+
+function record(...values: number[]): string {
+	const bytes = Buffer.alloc(104);
+	values.forEach((value, i) => bytes.writeUInt16BE(value, 2 * i));
+	return bytes.toString('base64');
+}
+
+test('a zero royalty whose shares do not add up is listed with no royalty', () => {
+	const result = JSON.parse(listingMetadata({ royalties: record(0, 0, 0, 0) }));
+	assert.deepEqual(decodeRoyalties(result.royalties), noRoyalties);
+});
+
+test('a zero royalty whose shares add up is kept as it is', () => {
+	const royalties = record(0, 5000, 5000, 0);
+	assert.equal(JSON.parse(listingMetadata({ royalties })).royalties, royalties);
+});
+
+test('refuses a real royalty whose shares do not add up', () => {
+	assert.throws(() => listingMetadata({ royalties: record(500, 5000, 0, 0) }), /invalid royalty data/i);
 });
