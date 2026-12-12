@@ -14,7 +14,7 @@
 </script>
 
 <div class="{viewType == 'grid' ? 'flex w-full justify-center' : ''}">
-    {#each collections as collection (collection.contractId)}
+    {#each collections as collection, i (`${collection.contractId}:${i}`)}
         <div on:click={handleClick}>
             <CollectionSingle {collection} {viewType} />
         </div>

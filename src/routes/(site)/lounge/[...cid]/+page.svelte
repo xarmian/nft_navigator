@@ -409,7 +409,7 @@
                             </div>
 
                             <div class="flex flex-wrap flex-grow justify-center md:justify-start mt-3 md:mt-0">
-                                {#each tokens.slice(0, displayCountCollection) as token (token.tokenId)}
+                                {#each tokens.slice(0, displayCountCollection) as token, i (`${token.tokenId}:${i}`)}
                                     <div class="p-1">
                                         <TokenDetail collection={collectionObject} {token} format="small" />
                                     </div>

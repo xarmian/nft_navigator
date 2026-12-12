@@ -197,7 +197,7 @@
 
 	<!-- Images container -->
 	<div class="absolute inset-0">
-		{#each displayImages as image, i (image.url)}
+		{#each displayImages as image, i (`${image.url}:${i}`)}
 			<a
 				class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 shadow-xl rounded-lg overflow-hidden transition-all duration-300 ease-in-out hover:z-[45]"
 				style="

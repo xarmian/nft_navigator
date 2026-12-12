@@ -313,7 +313,7 @@
         <!-- Collections Grid -->
         <div class="flex flex-wrap gap-4 justify-center">
             {#if isMounted}
-                {#each filterCollections.slice(0, displayCount) as collection (collection.contractId)}
+                {#each filterCollections.slice(0, displayCount) as collection, i (`${collection.contractId}:${i}`)}
                     <div in:fade={{ duration: 300, delay: 100 }}>
                         <MultiCollectionView viewType="grid" collections={[collection]} on:click={handleCollectionClick} />
                     </div>
