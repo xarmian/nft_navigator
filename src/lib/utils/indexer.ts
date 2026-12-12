@@ -151,9 +151,7 @@ export const getTokens = async (params: getTokensParams): Promise<Token[]> => {
         return [...cachedTokens, ...allTokens];
     }
 
-    if (!params.limit) {
-        params.limit = 1000;
-    }
+    const limit = params.limit || 1000;
 
     // Handle non-tokenIds requests
     const paramsArray = [];
@@ -163,9 +161,7 @@ export const getTokens = async (params: getTokensParams): Promise<Token[]> => {
     if (params.tokenId) {
         paramsArray.push(['tokenId', params.tokenId.toString()]);
     }
-    if (params.limit) {
-        paramsArray.push(['limit', params.limit.toString()]);
-    }
+    paramsArray.push(['limit', limit.toString()]);
     if (params.owner) {
         paramsArray.push(['owner', params.owner]);
     }

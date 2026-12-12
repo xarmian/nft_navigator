@@ -20,11 +20,12 @@ type CollectionQuery = {
 	contractId?: string | number;
 	tokenId?: string;
 	owner?: string;
+	limit?: number;
 	invalidate?: boolean;
 };
 
 export function isWholeCollectionQuery(params: CollectionQuery): boolean {
-	return Boolean(params.contractId && !params.tokenId && !params.owner);
+	return Boolean(params.contractId && !params.tokenId && !params.owner && params.limit === undefined);
 }
 
 export function canUseCollectionCache(params: CollectionQuery): boolean {
