@@ -6,6 +6,10 @@ export function hasArcpayResult(result: unknown): result is string {
 	return typeof result === 'string' && result.trim().length > 0;
 }
 
+export function isArcpayBid(listing: { source: string | null; type: string | null } | null | undefined): boolean {
+	return listing?.source === 'arcpay' && listing?.type === 'auction';
+}
+
 export type PollResult<T> = { done: boolean; stopped: boolean; value: T | undefined; reads: number };
 
 export async function pollUntil<T>(opts: {
@@ -93,12 +97,14 @@ export function arcpayTokenNotice(
 type ArcpayBuyResult<T> =
 	| { status: 'stopped' }
 	| { status: 'not-submitted'; notice: string }
+	| { status: 'bid-submitted'; notice: string }
 	| { status: 'confirmed'; token: T }
 	| { status: 'unexpected'; token: T; notice: string }
 	| { status: 'pending'; token: T | undefined; notice: string };
 
 export async function runArcpayBuy<T extends { owner: string }>(opts: {
 	buy: () => Promise<string | undefined>;
+	bid?: boolean;
 	read: () => Promise<T | undefined>;
 	initialOwner: string;
 	buyer: string | undefined;
@@ -109,6 +115,12 @@ export async function runArcpayBuy<T extends { owner: string }>(opts: {
 	const txId = await opts.buy();
 	if (opts.shouldStop()) return { status: 'stopped' };
 	if (!hasArcpayResult(txId)) return { status: 'not-submitted', notice: 'No transaction was submitted.' };
+	if (opts.bid) {
+		return {
+			status: 'bid-submitted',
+			notice: 'Your auction transaction was submitted. The token goes to the winning bidder when the auction closes.'
+		};
+	}
 
 	opts.onSubmitted();
 	const { stopped, value: token } = await pollUntil({

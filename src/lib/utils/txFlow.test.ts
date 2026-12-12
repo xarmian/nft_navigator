@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isSubmitted, hasArcpayResult, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
+import { isSubmitted, hasArcpayResult, isArcpayBid, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
 
 test('planStop: no run active', () => assert.deepEqual(planStop({ runActive: false, submitted: false, walletOpen: false, landed: 0, sentCount: 0, total: 1 }), { stop: true, view: 'keep', warn: false }));
 test('planStop: submitted while wallet open', () => assert.deepEqual(planStop({ runActive: true, submitted: true, walletOpen: true, landed: 0, sentCount: 0, total: 1 }), { stop: false, view: 'keep', warn: false }));
@@ -405,6 +405,15 @@ test('hasArcpayResult requires non-whitespace text', () => {
 	for (const value of [undefined, null, '', '   ', 5, {}]) assert.equal(hasArcpayResult(value), false);
 });
 
+test('isArcpayBid accepts only Arcpay auctions', () => {
+	assert.equal(isArcpayBid({ source: 'arcpay', type: 'auction' }), true);
+	assert.equal(isArcpayBid({ source: 'arcpay', type: 'sale' }), false);
+	assert.equal(isArcpayBid({ source: 'arcpay', type: 'dutch' }), false);
+	assert.equal(isArcpayBid({ source: 'nautilus', type: 'auction' }), false);
+	assert.equal(isArcpayBid(null), false);
+	assert.equal(isArcpayBid(undefined), false);
+});
+
 const purchased = { contractId: 1, tokenId: '190', metadata: { name: 'VOIBOIS' } };
 const formatName = (name: string, id: string) => `${name} #${id}`;
 
@@ -434,6 +443,46 @@ const arcpayBuy = {
 	shouldStop: () => false,
 	sleep: async () => undefined
 };
+
+test('runArcpayBuy reports a submitted bid without starting purchase confirmation', async () => {
+	const events: string[] = [];
+	const result = await runArcpayBuy({
+		...arcpayBuy,
+		bid: true,
+		buy: async () => { events.push('buy'); return 'tx'; },
+		onSubmitted: () => events.push('submitted'),
+		read: async () => { events.push('read'); return undefined; }
+	});
+	assert.deepEqual(result, {
+		status: 'bid-submitted',
+		notice: 'Your auction transaction was submitted. The token goes to the winning bidder when the auction closes.'
+	});
+	assert.deepEqual(events, ['buy']);
+});
+
+test('runArcpayBuy reports no submission for a bid without a transaction ID', async () => {
+	const events: string[] = [];
+	const result = await runArcpayBuy({
+		...arcpayBuy,
+		bid: true,
+		buy: async () => { events.push('buy'); return undefined; },
+		onSubmitted: () => events.push('submitted'),
+		read: async () => { events.push('read'); return undefined; }
+	});
+	assert.deepEqual(result, { status: 'not-submitted', notice: 'No transaction was submitted.' });
+	assert.deepEqual(events, ['buy']);
+});
+
+test('runArcpayBuy stops after bidding before reporting submission', async () => {
+	let stopped = false;
+	const result = await runArcpayBuy({
+		...arcpayBuy,
+		bid: true,
+		buy: async () => { stopped = true; return 'tx'; },
+		shouldStop: () => stopped
+	});
+	assert.deepEqual(result, { status: 'stopped' });
+});
 
 test('runArcpayBuy signals submission once before polling and retries a failed read', async () => {
 	const events: string[] = [];

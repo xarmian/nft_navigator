@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
-    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
+    import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
@@ -68,6 +68,7 @@
     $: imageUrl = (token) ? getTokenImageUrl(token,((format == 'small') ? 480 : 0)) : '';
 
     $: currency = null as Currency | null;
+    $: isBid = isArcpayBid(listing);
 
     function toggleMenu() {
         showMenu = !showMenu;
@@ -422,7 +423,9 @@
         try {
             const { contractId, tokenId, owner: initialOwner } = purchasedToken;
             const listingId = listing.transactionId;
+            const bid = isArcpayBid(listing);
             const result = await runArcpayBuy({
+                bid,
                 buy: () => buyTokenArcpay(listingId),
                 read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
                 initialOwner,
@@ -756,10 +759,10 @@
                                     <div class="flex gap-2">
                                         <button on:click={listing.source !== 'arcpay' ? buyToken : buyArcpay}
                                                 class="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl">
-                                            <i class="fas fa-shopping-cart"></i>
+                                            <i class="fas {isBid ? 'fa-gavel' : 'fa-shopping-cart'}"></i>
                                             <div class="flex items-center gap-2">
-                                                <span>Buy Now</span>
-                                                {#if currency}
+                                                <span>{isBid ? 'Place Bid' : 'Buy Now'}</span>
+                                                {#if !isBid && currency}
                                                     <span class="font-bold">({(listing.price / Math.pow(10,currency.decimals)).toLocaleString()} {currency?.unitName})</span>
                                                 {/if}
                                             </div>

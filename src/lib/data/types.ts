@@ -122,7 +122,7 @@ export interface Listing {
     auctions: null | Auction[];
     delete: null | object;
     source: string | null; // arcpay, nautilus, etc. null will be nautilus for now    
-    type: string | null; // sale, auction, dutch_auction
+    type: string | null; // sale, auction, dutch
     sale: null | Sale;
     token?: {
         owner: string;
