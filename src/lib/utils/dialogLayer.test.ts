@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { releaseTopLayer } from './dialogLayer.ts';
@@ -49,6 +49,80 @@ function setup() {
 	const inner = dialog('inner');
 	return { root: root as unknown as ParentNode, outer, inner, focus, calls };
 }
+
+function setupWindows(t: TestContext) {
+	const dialogs = setup();
+	const windows = new Set<string>();
+	const observers = new Set<() => void>();
+	const selector = '[role="dialog"]';
+	const root = Object.assign(dialogs.root, {
+		querySelector(query: string) {
+			assert.equal(query, selector);
+			return windows.size ? {} : null;
+		}
+	});
+	class Observer {
+		callback: () => void;
+		constructor(callback: () => void) { this.callback = callback; }
+		observe(target: Node, options: MutationObserverInit) {
+			assert.equal(target, root);
+			assert.ok(options.childList && options.subtree);
+			observers.add(this.callback);
+		}
+		disconnect() { observers.delete(this.callback); }
+	}
+	Object.assign(globalThis, { MutationObserver: Observer });
+	t.after(() => { Reflect.deleteProperty(globalThis, 'MutationObserver'); });
+	function remove(name: string) {
+		windows.delete(name);
+		for (const notify of observers) notify();
+	}
+	return { ...dialogs, windows, observers, remove, release: () => releaseTopLayer(root, selector) };
+}
+
+test('restoration is immediate without an open window and leaves no observer', (t) => {
+	const { release, outer, inner, observers } = setupWindows(t);
+	const restore = release();
+	restore();
+	assert.ok(outer.modal && inner.modal);
+	assert.equal(observers.size, 0);
+});
+
+test('restoration waits for the last window, restores once and disconnects', (t) => {
+	const { release, windows, observers, remove, outer, inner, calls } = setupWindows(t);
+	const restore = release();
+	windows.add('first');
+	windows.add('second');
+	calls.length = 0;
+	restore();
+	assert.equal(observers.size, 1);
+	remove('first');
+	assert.deepEqual(calls, []);
+	remove('second');
+	assert.ok(outer.modal && inner.modal);
+	assert.equal(observers.size, 0);
+	restore();
+	assert.deepEqual(calls, ['outer.close', 'outer.showModal', 'inner.close', 'inner.showModal', 'focus']);
+});
+
+test('a new release disconnects a pending observer and restores both sets of dialogs when uncovered', (t) => {
+	const { release, windows, observers, remove, outer, calls } = setupWindows(t);
+	outer.open = outer.modal = false;
+	const older = release();
+	windows.add('first');
+	older();
+	assert.equal(observers.size, 1);
+	outer.showModal();
+	const newer = release();
+	assert.equal(observers.size, 0);
+	calls.length = 0;
+	newer();
+	assert.equal(observers.size, 1);
+	assert.deepEqual(calls, []);
+	remove('first');
+	assert.equal(observers.size, 0);
+	assert.deepEqual(calls, ['outer.close', 'outer.showModal', 'inner.close', 'inner.showModal', 'focus']);
+});
 
 test('nested dialogs stay open and restore in document order with the inner dialog on top', () => {
 	const { root, outer, inner, calls } = setup();

@@ -14,6 +14,7 @@
     export let showMenuIcon = true;
 
     let dialog: HTMLDialogElement;
+    let mountedDialog: HTMLDialogElement | undefined;
     let contentArea: HTMLElement;
     let scrollY: number | undefined;
     
@@ -85,6 +86,7 @@
     // Watch showModal changes and open/close dialog
     $: if (dialog) {
         if (showModal && !dialog.open) {
+            if (!mountedDialog) mountedDialog = document.body.appendChild(dialog);
             dialog.showModal();
             lockBodyScroll();
             
@@ -115,6 +117,7 @@
     });
 
     onDestroy(() => {
+        mountedDialog?.remove();
         document.removeEventListener('keydown', handleKeydown);
         
         if (contentArea) {
@@ -125,9 +128,8 @@
     });
 </script>
 
-<!-- 
-  Using the HTML dialog element for proper modal behavior and stacking context
--->
+<!-- Keep a stable root for Svelte when the dialog moves to the body. -->
+<div hidden>
 <dialog 
     bind:this={dialog}
     class="token-detail-dialog"
@@ -178,6 +180,7 @@
         </div>
     </div>
 </dialog>
+</div>
 
 <style>
     /* Dialog styles */

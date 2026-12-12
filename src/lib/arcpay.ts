@@ -248,6 +248,9 @@ export const invalidateListingsCache = () => {
     listingStore.set([]);
 }
 
+// The SDK disables its dialog portal, so the window stays inside the client mount.
+const arcpayDialog = 'body > [id^="arcpay-"] [role="dialog"]';
+
 export const listToken = async (token: Token): Promise<string> => {
     if (typeof window === 'undefined') return '';
     
@@ -257,7 +260,7 @@ export const listToken = async (token: Token): Promise<string> => {
 
     client.toggleDarkMode(isDarkMode);
     let listingId: string;
-    const restore = releaseTopLayer();
+    const restore = releaseTopLayer(document, arcpayDialog);
     try {
         listingId = await client.create({
             assetId: `${token.contractId}/${token.tokenId}`,
@@ -281,7 +284,7 @@ export const buyToken = async (listingId: string): Promise<string | undefined> =
     const isDarkMode = document.documentElement.classList.contains('dark');
     client.toggleDarkMode(isDarkMode);
     let tx: TransactionConfirmation | undefined;
-    const restore = releaseTopLayer();
+    const restore = releaseTopLayer(document, arcpayDialog);
     try {
         tx = await client.buy(listingId);
     } finally {
@@ -303,7 +306,7 @@ export const cancelListing = async (listingId: string): Promise<string | undefin
     if (!client) return undefined;
     
     let tx: TransactionConfirmation | undefined;
-    const restore = releaseTopLayer();
+    const restore = releaseTopLayer(document, arcpayDialog);
     try {
         tx = await client.cancel(listingId);
     } finally {

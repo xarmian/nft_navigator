@@ -44,6 +44,8 @@
     let myRunActive = false;
     let walletOpen = false;
     let submitted = false;
+    let closed = false;
+    let refreshOnClose = false;
     onMount(() => { const unsubscribe = gate.subscribe(busy => { inFlight = busy; }); return () => { stopRun(); unsubscribe(); }; });
     let sendingError: string = '';
     let transactionId: string = '';
@@ -69,7 +71,15 @@
 
     onDestroy(() => {
         unsub();
+        refreshAfterClose();
     });
+
+    function refreshAfterClose() {
+        closed = true;
+        if (!refreshOnClose) return;
+        refreshOnClose = false;
+        invalidateAll();
+    }
 
     async function buyToken() {
         const ticket = gate.tryStart();
@@ -78,18 +88,21 @@
         const myRun = ++run;
         myRunActive = true;
         const shouldStop = () => myRun !== run || !gate.isCurrent(ticket);
-        const initialOwner = token.owner;
+        const purchasedToken = token;
+        const purchaseListing = listing;
         const buyer = fromAddr;
+        const reportPurchase = onAfterSend;
+        const initialOwner = purchasedToken.owner;
         try {
             sendingView = SendingView.Sending;
             const c = { 
                 ...buyCurrency, 
                 symbol: (buyCurrency?.unitName??''), 
-                tokenId: (listing.currency === TOKEN_WVOI2 ? 0 : listing.currency).toString()
+                tokenId: (purchaseListing.currency === TOKEN_WVOI2 ? 0 : purchaseListing.currency).toString()
             };
 
             const opts = {
-                paymentTokenId: listing.currency === 0 ? TOKEN_WVOI2 : listing.currency, // which token to use for payment with network token as wrapped network 
+                paymentTokenId: purchaseListing.currency === 0 ? TOKEN_WVOI2 : purchaseListing.currency, // which token to use for payment with network token as wrapped network
                 wrappedNetworkTokenId: TOKEN_WVOI2, // which token to use for wrapped network token
                 extraTxns: [], // optional extra transactions to include in the atomic transfer such voi swap to payment token if available
                 algodClient,
@@ -98,12 +111,12 @@
             };
 
             const resp = await mp.buy(
-                fromAddr,  // Address of buyer
+                buyer,  // Address of buyer
                 {
-                    ...listing,
+                    ...purchaseListing,
                     token: {
-                        ...listing.token,
-                        metadata: (typeof listing.token?.metadata === 'object' ? JSON.stringify(listing.token.metadata) : listing.token?.metadata) ?? ''
+                        ...purchaseListing.token,
+                        metadata: (typeof purchaseListing.token?.metadata === 'object' ? JSON.stringify(purchaseListing.token.metadata) : purchaseListing.token?.metadata) ?? ''
                     }
                 } as Listing,
                 c, // ARC200IndexerToken
@@ -128,7 +141,7 @@
                 decodedTxns.push(tx);
             }
 
-            const { contractId, tokenId } = token;
+            const { contractId, tokenId } = purchasedToken;
             walletOpen = true;
             const status = await signAndSendTransactions([decodedTxns]);
             walletOpen = false;
@@ -152,10 +165,11 @@
             const next = nextBuyView(myRun === run && gate.isCurrent(ticket), classifyBuyerOwner(initialOwner, result.value?.owner, buyer));
             switch (next) {
                 case 'sent':
-                    token = result.value!;
                     sendingView = SendingView.Sent;
-                    invalidateAll();
-                    onAfterSend(token);
+                    // Refreshing active listings can remove the card hosting the completion view.
+                    if (closed) invalidateAll();
+                    else refreshOnClose = true;
+                    reportPurchase(result.value!);
                     break;
                 case 'error':
                     sendingError = 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.';
@@ -208,6 +222,7 @@
         stopRun();
         if (stoppedWaiting) toast.push(stopSummary({ landed: 0, total: 1, promptOpen: true, doneWord: 'done' }), { duration: 12000 });
         console.log('afterClose');
+        refreshAfterClose();
         reset();
         onClose();
     }

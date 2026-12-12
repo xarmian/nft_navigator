@@ -1,5 +1,11 @@
 const released = new Set<HTMLDialogElement>();
 let latestRelease = 0;
+let pendingRestore: MutationObserver | undefined;
+
+function cancelPendingRestore() {
+	pendingRestore?.disconnect();
+	pendingRestore = undefined;
+}
 
 function switchDialogs(root: ParentNode, dialogs: Iterable<HTMLDialogElement>, restore: boolean) {
 	const focused = ((root.ownerDocument ?? root) as Document).activeElement as HTMLElement | null;
@@ -36,11 +42,20 @@ function switchDialogs(root: ParentNode, dialogs: Iterable<HTMLDialogElement>, r
 	}
 }
 
-export function releaseTopLayer(root: ParentNode = document): () => void {
+export function releaseTopLayer(root: ParentNode = document, coveringSelector?: string): () => void {
 	const release = ++latestRelease;
+	cancelPendingRestore();
 	switchDialogs(root, root.querySelectorAll('dialog'), false);
-	return () => {
-		if (release !== latestRelease) return;
+	return function restore() {
+		if (release !== latestRelease || !released.size) return;
+		if (coveringSelector && root.querySelector(coveringSelector)) {
+			if (!pendingRestore) {
+				pendingRestore = new MutationObserver(restore);
+				pendingRestore.observe(root, { childList: true, subtree: true });
+			}
+			return;
+		}
+		cancelPendingRestore();
 		// An earlier request may never settle. Restore its dialogs in current document order too.
 		const dialogs = [...released];
 		dialogs.sort((a, b) => {
