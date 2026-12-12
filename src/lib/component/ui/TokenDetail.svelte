@@ -44,8 +44,11 @@
     let tokenProps: any[] = [];
     let hidden = false;
     let showMenu = false;
+    let menuButtonRef: HTMLElement | null = null;
     let menuRef: HTMLElement | null = null;
-    let menuShift = 0;
+    let menuTop = 0;
+    let menuLeft = 0;
+    let menuPlaced = false;
 	let windowDefined = false;
     let waitingForConfirmationModal = false;
     let arcpayNotice: string | null = null;
@@ -59,20 +62,25 @@
     $: isBid = isArcpayBid(listing);
 
     async function positionMenu() {
-        menuShift = 0;
         await tick();
-        if (!showMenu || !menuRef) return;
-        const rect = menuRef.getBoundingClientRect();
-        menuShift = clampMenuShift(rect.left, rect.width, window.innerWidth);
+        if (!showMenu || !menuButtonRef || !menuRef) return;
+        const b = menuButtonRef.getBoundingClientRect();
+        const m = menuRef.getBoundingClientRect();
+        menuTop = b.bottom + 8;
+        const desiredLeft = b.right - m.width;
+        menuLeft = desiredLeft + clampMenuShift(desiredLeft, m.width, window.innerWidth);
+        menuPlaced = true;
     }
 
     $: if (browser) {
-        if (showMenu && menuRef) {
+        if (showMenu && menuButtonRef && menuRef) {
             positionMenu();
             window.addEventListener('resize', positionMenu);
+            window.addEventListener('scroll', positionMenu, { capture: true, passive: true });
         } else {
-            menuShift = 0;
+            menuPlaced = false;
             window.removeEventListener('resize', positionMenu);
+            window.removeEventListener('scroll', positionMenu, true);
         }
     }
 
@@ -148,6 +156,7 @@
         arcpayRun++;
         if (windowDefined && document) {
             window.removeEventListener('resize', positionMenu);
+            window.removeEventListener('scroll', positionMenu, true);
             document.removeEventListener('click', handleClickOutside);
         }
     });
@@ -676,6 +685,7 @@
                 {#if showMenuIcon && (isTokenOwner || isTokenApproved || (listing && !listing.sale && !listing.delete && $selectedWallet))}
                     <button 
                         class="p-2 bg-gray-900/70 hover:bg-gray-900/90 rounded-lg transition-colors duration-150 backdrop-blur-sm"
+                        bind:this={menuButtonRef}
                         on:click|stopPropagation|preventDefault={toggleMenu}
                         on:mousedown|stopPropagation|preventDefault
                         on:mouseup|stopPropagation|preventDefault
@@ -857,8 +867,10 @@
                      on:mousedown|stopPropagation|preventDefault
                      on:mouseup|stopPropagation|preventDefault
                      aria-label="Close menu overlay"></div>
-                <div class="absolute top-12 right-2 w-56 max-w-[calc(100vw-16px)] bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-xl border border-white/10 z-[20] overflow-hidden"
-                     style:transform={menuShift ? `translateX(${menuShift}px)` : undefined}
+                <div class="fixed w-56 max-w-[calc(100vw-16px)] bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-xl border border-white/10 z-[20] overflow-hidden"
+                     style:top={`${menuTop}px`}
+                     style:left={`${menuLeft}px`}
+                     style:visibility={menuPlaced ? undefined : 'hidden'}
                      bind:this={menuRef}
                      role="menu"
                      tabindex="0"
