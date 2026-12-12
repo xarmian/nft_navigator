@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import type { Collection } from '$lib/data/types';
     import CollectionSingle from './CollectionSingle.svelte';
     import { createEventDispatcher } from 'svelte';
@@ -14,7 +15,7 @@
 </script>
 
 <div class="{viewType == 'grid' ? 'flex w-full justify-center' : ''}">
-    {#each collections as collection (collection.contractId)}
+    {#each withEachKeys(collections, (c) => c.contractId) as { item: collection, key } (key)}
         <div on:click={handleClick}>
             <CollectionSingle {collection} {viewType} />
         </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import type { PageData } from './$types';
     import type { Collection, Token } from '$lib/data/types';
     import { filters, saleSort as sort, viewMode, collectionStore, currencies } from '../../../stores/collection';
@@ -709,7 +710,7 @@
                 </div>
             {:else}
                 <div class="grid {gridColumns} gap-6">
-                    {#each filterTokens.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage) as token (String(token.contractId) + '_' + String(token.tokenId))}
+                    {#each withEachKeys(filterTokens.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage), (t) => String(t.contractId) + '_' + String(t.tokenId)) as { item: token, key } (key)}
                         <TokenDetail {token} collection={$collectionStore.find(c => c.contractId === token.contractId)} />
                     {/each}
                 </div>

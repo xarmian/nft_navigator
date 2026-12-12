@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import { onMount } from 'svelte';
     import { A } from 'flowbite-svelte';
     import type { Token, Transfer, Sale } from '$lib/data/types';
@@ -103,7 +104,7 @@
                     </tr>
                 </thead>
                 <tbody class="bg-white dark:bg-gray-700 divide-y">
-                    {#each paginatedTransfers as transfer (transfer.transactionId)}
+                    {#each withEachKeys(paginatedTransfers, (t) => t.transactionId) as { item: transfer, key } (key)}
                         {#if transfers.length === 0}
                             <tr class="text-gray-700 dark:text-gray-100">
                                 <td class="px-4 py-3" colspan="6">No transfers found</td>

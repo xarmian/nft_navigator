@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import type { Token, Collection } from '$lib/data/types';
     import Modal from './Modal.svelte';
     import TokenDetail from '$lib/component/ui/TokenDetail.svelte';
@@ -76,7 +77,7 @@
     <div class="flex flex-col">
         <div class="modal-content w-full max-w-6xl mx-auto max-h-[calc(90vh-12rem)] overflow-y-auto" bind:this={modalContent}>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4">
-                {#each tokens.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage) as token (String(token.contractId) + '_' + String(token.tokenId))}
+                {#each withEachKeys(tokens.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage), (t) => String(t.contractId) + '_' + String(t.tokenId)) as { item: token, key } (key)}
                     <TokenDetail {token} collection={collection} />
                 {/each}
             </div>

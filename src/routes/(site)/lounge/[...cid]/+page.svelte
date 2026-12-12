@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import CreatePost from './CreatePost.svelte';
     import Message from './Message.svelte';
     import { inview } from 'svelte-inview';
@@ -409,7 +410,7 @@
                             </div>
 
                             <div class="flex flex-wrap flex-grow justify-center md:justify-start mt-3 md:mt-0">
-                                {#each tokens.slice(0, displayCountCollection) as token (token.tokenId)}
+                                {#each withEachKeys(tokens.slice(0, displayCountCollection), (t) => t.tokenId) as { item: token, key } (key)}
                                     <div class="p-1">
                                         <TokenDetail collection={collectionObject} {token} format="small" />
                                     </div>
@@ -423,7 +424,7 @@
                 </TabItem>
                 <TabItem defaultClass="hidden" activeClasses="p-4 text-primary-600 bg-white rounded-t-lg dark:bg-slate-700 dark:text-primary-400">
                     <svelte:fragment slot="title">
-                        <i class="fas fa-gear">
+                        <i class="fas fa-gear"></i>
                     </svelte:fragment>
                     <div class="flex flex-col relative h-full -mt-3">
                         <div class="flex flex-col my-2 mx-1 mb-12 overflow-auto relative border-t-2 border-slate-200 dark:border-slate-400">
