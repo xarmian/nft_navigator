@@ -66,21 +66,34 @@
         if (!showMenu || !menuButtonRef || !menuRef) return;
         const b = menuButtonRef.getBoundingClientRect();
         const m = menuRef.getBoundingClientRect();
-        menuTop = b.bottom + 8;
+        const below = b.bottom + 8;
+        const above = b.top - 8 - m.height;
+        if (below + m.height <= window.innerHeight - 8) {
+            menuTop = below;
+        } else if (above >= 8) {
+            menuTop = above;
+        } else {
+            menuTop = Math.max(8, Math.min(below, window.innerHeight - 8 - m.height));
+        }
         const desiredLeft = b.right - m.width;
         menuLeft = desiredLeft + clampMenuShift(desiredLeft, m.width, window.innerWidth);
         menuPlaced = true;
     }
 
     $: if (browser) {
-        if (showMenu && menuButtonRef && menuRef) {
-            positionMenu();
-            window.addEventListener('resize', positionMenu);
-            window.addEventListener('scroll', positionMenu, { capture: true, passive: true });
+        if (showMenu) {
+            if (menuButtonRef === null) {
+                showMenu = false;
+            } else if (menuRef) {
+                positionMenu();
+                window.addEventListener('resize', positionMenu);
+                window.addEventListener('scroll', positionMenu, { capture: true, passive: true });
+            }
         } else {
             menuPlaced = false;
             window.removeEventListener('resize', positionMenu);
             window.removeEventListener('scroll', positionMenu, true);
+            if (windowDefined && document) document.removeEventListener('click', handleClickOutside);
         }
     }
 
