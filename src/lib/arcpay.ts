@@ -103,6 +103,17 @@ export const getArcpayClient = async (): Promise<ArcpayClient | undefined> => {
     return createBrowserClient();
 }
 
+// Listing reads share one client: each new client resumes wallet sessions and opens its own
+// database connection, and a confirmation poll reads listings many times
+let listingReader: Promise<ArcpayClient | undefined> | null = null;
+
+const getListingReader = async (): Promise<ArcpayClient | undefined> => {
+    listingReader ??= createBrowserClient();
+    const client = await listingReader;
+    if (!client) listingReader = null; // the SDK failed to load; try again on the next read
+    return client;
+}
+
 // Cache expiry time in milliseconds (e.g., 5 minutes)
 const CACHE_EXPIRY = 5 * 60 * 1000;
 let lastCacheUpdate = 0;
@@ -158,7 +169,7 @@ export const getListings = async (token?: Token, invalidate: boolean = false): P
         // Start a new fetch
         currentFetchPromise = (async () => {
             try {
-                const arcpayClient = await getArcpayClient();
+                const arcpayClient = await getListingReader();
                 if (!arcpayClient) return [];
 
                 const response = await arcpayClient.getListings();
