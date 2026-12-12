@@ -250,6 +250,52 @@ test('an empty group is unusable and a failed last delete returns a retry messag
 	assert.match(plan.error, /older listings could not be removed.*try again later/i);
 });
 
+const buildApproval = async () => success(1, 'approval');
+const alone = { txns: success(1, 'approval').txns, deletedIds: [] };
+
+test('cancel builds the approval alone alongside the lookup, so it is ready when time runs out', async () => {
+	const events: string[] = [];
+	const plan = await planCancel({
+		timeoutMs: 5,
+		findIds: () => {
+			events.push('lookup');
+			return new Promise<bigint[]>(() => {});
+		},
+		buildCancel: async () => success(2),
+		buildApproval: async () => {
+			events.push('approval');
+			return success(1, 'approval');
+		}
+	});
+	assert.deepEqual(events, ['approval', 'lookup']);
+	assert.deepEqual(plan, alone);
+});
+
+test('cancel does not wait for the approval alone when the group is ready', async () => {
+	const plan = await planCancel({
+		findIds: async () => [1n],
+		buildCancel: async () => success(5, 'cancel'),
+		buildApproval: () => new Promise<never>(() => {})
+	});
+	assert.deepEqual(plan, { txns: success(5, 'cancel').txns, deletedIds: [1n] });
+});
+
+test('cancel returns null only when the approval alone cannot be built either', async () => {
+	for (const broken of [
+		async () => failure,
+		async () => {
+			throw new Error('offline');
+		}
+	]) {
+		const plan = await planCancel({
+			findIds: async () => [1n],
+			buildCancel: async () => failure,
+			buildApproval: broken
+		});
+		assert.equal(plan, null);
+	}
+});
+
 test('cancel skips the group for an empty or failed lookup', async () => {
 	let builds = 0;
 	for (const findIds of [
@@ -258,15 +304,16 @@ test('cancel skips the group for an empty or failed lookup', async () => {
 			throw new Error('offline');
 		}
 	]) {
-		assert.equal(
+		assert.deepEqual(
 			await planCancel({
+				buildApproval,
 				findIds,
 				buildCancel: async () => {
 					builds++;
 					return success(1);
 				}
 			}),
-			null
+			alone
 		);
 	}
 	assert.equal(builds, 0);
@@ -275,6 +322,7 @@ test('cancel skips the group for an empty or failed lookup', async () => {
 test('cancel aborts a slow lookup even if it ignores the signal', async () => {
 	let signal: AbortSignal | undefined;
 	const plan = await planCancel({
+		buildApproval,
 		timeoutMs: 5,
 		findIds: (s) => {
 			signal = s;
@@ -282,13 +330,14 @@ test('cancel aborts a slow lookup even if it ignores the signal', async () => {
 		},
 		buildCancel: async () => success(1)
 	});
-	assert.equal(plan, null);
+	assert.deepEqual(plan, alone);
 	assert.equal(signal?.aborted, true);
 });
 
 test('cancel tries at most 15 IDs and falls back when no group works', async () => {
 	const calls: number[] = [];
 	const plan = await planCancel({
+		buildApproval,
 		findIds: async () => ids,
 		buildCancel: async (batch) => {
 			calls.push(batch.length);
@@ -296,12 +345,13 @@ test('cancel tries at most 15 IDs and falls back when no group works', async () 
 			return batch.length === 3 ? success(0) : failure;
 		}
 	});
-	assert.equal(plan, null);
+	assert.deepEqual(plan, alone);
 	assert.deepEqual(calls, [15, 7, 3, 1]);
 });
 
 test('cancel includes four of nine deletes when the whole group is too large', async () => {
 	const plan = await planCancel({
+		buildApproval,
 		findIds: async () => ids.slice(0, 9),
 		buildCancel: async (batch) => success(batch.length > 4 ? 17 : 6, 'cancel')
 	});
@@ -313,6 +363,7 @@ test('cancel gives the lookup and every build one 3-second budget together', asy
 	const calls: number[] = [];
 	let settled = false;
 	const plan = planCancel({
+		buildApproval,
 		findIds: async () => {
 			t.mock.timers.tick(1500);
 			return [1n, 2n];
@@ -333,12 +384,13 @@ test('cancel gives the lookup and every build one 3-second budget together', asy
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(settled, false);
 	t.mock.timers.tick(1);
-	assert.equal(await plan, null);
+	assert.deepEqual(await plan, alone);
 });
 
 test('cancel starts no further build once its budget is spent', async () => {
 	const calls: number[] = [];
 	const plan = await planCancel({
+		buildApproval,
 		timeoutMs: 5,
 		findIds: async () => [1n, 2n, 3n, 4n],
 		buildCancel: async (batch) => {
@@ -347,7 +399,7 @@ test('cancel starts no further build once its budget is spent', async () => {
 			return failure;
 		}
 	});
-	assert.equal(plan, null);
+	assert.deepEqual(plan, alone);
 	await new Promise((resolve) => setTimeout(resolve, 40));
 	assert.deepEqual(calls, [4]);
 });

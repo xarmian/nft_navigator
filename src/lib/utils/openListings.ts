@@ -137,25 +137,31 @@ async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<
 }
 
 /**
- * The group that clears the approval and deletes stored listings, or null to clear the approval alone.
- * One short budget covers the lookup and the builds: a browser lets a page open a wallet window only
- * for a few seconds after the click.
+ * The group that clears the approval and deletes stored listings, or else the approval alone. One
+ * short budget covers the lookup and the group, and the approval alone is built alongside them: a
+ * browser lets a page open a wallet window only for a few seconds after the click.
  */
 export async function planCancel({
 	findIds,
 	buildCancel,
+	buildApproval,
 	timeoutMs = 3000
 }: {
 	findIds: (signal: AbortSignal) => Promise<bigint[]>;
 	buildCancel: Build;
+	buildApproval: () => Promise<BuildResult>;
 	timeoutMs?: number;
 }): Promise<Group | null> {
+	const approval = tryBuild(buildApproval, []);
 	try {
-		return await withTimeout(timeoutMs, async (signal) => {
+		const group = await withTimeout(timeoutMs, async (signal) => {
 			const ids = await findIds(signal);
 			return buildDeleteGroup(ids, 15, buildCancel, signal);
 		});
+		if (group) return group;
 	} catch {
-		return null;
+		// A failed lookup must not stop the cancel.
 	}
+	const txns = await approval;
+	return Array.isArray(txns) ? { txns, deletedIds: [] } : null;
 }
