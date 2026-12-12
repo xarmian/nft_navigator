@@ -4,6 +4,7 @@
     import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { clampMenuShift } from '$lib/utils/menuPlacement';
+    import { portal } from '$lib/utils/portal';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from 'avm-wallet-svelte';
 	import SendTokenModal from './SendTokenModal.svelte';
@@ -880,7 +881,10 @@
                      on:mousedown|stopPropagation|preventDefault
                      on:mouseup|stopPropagation|preventDefault
                      aria-label="Close menu overlay"></div>
-                <div class="fixed w-56 max-w-[calc(100vw-16px)] bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-xl border border-white/10 z-[20] overflow-hidden"
+            {/if}
+            {#if showMenu}
+                <div class="fixed w-56 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] bg-gray-900/95 backdrop-blur-sm rounded-lg shadow-xl border border-white/10 z-[20] overflow-y-auto"
+                     use:portal
                      style:top={`${menuTop}px`}
                      style:left={`${menuLeft}px`}
                      style:visibility={menuPlaced ? undefined : 'hidden'}
