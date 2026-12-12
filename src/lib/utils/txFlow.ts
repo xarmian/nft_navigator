@@ -65,6 +65,22 @@ export function classifyBuyerOwner(initial: string, observed: string | undefined
 	return classifyOwner(initial, observed, buyer);
 }
 
+export const walletBusyNotice = 'Another transaction is still waiting on your wallet. Wait for it to finish, then try again.';
+export const stoppedWaitingNotice = 'Stopped waiting. A wallet request may still be in progress. Check your wallet and the explorer before trying again.';
+export const listingMismatchNotice = 'This listing does not match the token shown. Reload the page and try again.';
+
+export function arcpayBuyNotice(
+	current: { contractId: number; tokenId: string },
+	purchased: { contractId: number; tokenId: string; metadata?: { name?: string } },
+	message: string,
+	formatName: (name: string, tokenId: string) => string
+): string {
+	if (sameTokenKey(current, purchased)) return message;
+	const name = purchased.metadata?.name?.trim();
+	const label = name ? formatName(name, purchased.tokenId) : `Token ${purchased.tokenId}`;
+	return `${label}: ${message}`;
+}
+
 type ArcpayBuyResult<T> =
 	| { status: 'stopped' }
 	| { status: 'not-submitted'; notice: string }

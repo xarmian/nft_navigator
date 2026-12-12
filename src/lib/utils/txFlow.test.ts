@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isSubmitted, hasArcpayResult, runArcpayBuy, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
+import { isSubmitted, hasArcpayResult, runArcpayBuy, arcpayBuyNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
 
 test('planStop: no run active', () => assert.deepEqual(planStop({ runActive: false, submitted: false, walletOpen: false, landed: 0, sentCount: 0, total: 1 }), { stop: true, view: 'keep', warn: false }));
 test('planStop: submitted while wallet open', () => assert.deepEqual(planStop({ runActive: true, submitted: true, walletOpen: true, landed: 0, sentCount: 0, total: 1 }), { stop: false, view: 'keep', warn: false }));
@@ -378,6 +378,26 @@ test('isSubmitted accepts only true', () => {
 test('hasArcpayResult requires non-whitespace text', () => {
 	assert.equal(hasArcpayResult('abc'), true);
 	for (const value of [undefined, null, '', '   ', 5, {}]) assert.equal(hasArcpayResult(value), false);
+});
+
+const purchased = { contractId: 1, tokenId: '190', metadata: { name: 'VOIBOIS' } };
+const formatName = (name: string, id: string) => `${name} #${id}`;
+
+test('arcpayBuyNotice leaves the message unchanged for a refreshed copy of the purchased token', () => {
+	const message = 'No transaction was submitted.';
+	assert.equal(arcpayBuyNotice({ ...purchased }, purchased, message, formatName), message);
+});
+
+test('arcpayBuyNotice names the purchased token when the view shows another token', () => {
+	const message = 'The purchase has not been confirmed yet. It may still complete.';
+	const current = { contractId: 1, tokenId: '191', metadata: { name: 'Other' } };
+	assert.equal(arcpayBuyNotice(current, purchased, message, formatName), `VOIBOIS #190: ${message}`);
+});
+
+test('arcpayBuyNotice falls back to the token ID when the collection changed and the purchase has no name', () => {
+	const current = { contractId: 2, tokenId: '190' };
+	const unnamed = { contractId: 1, tokenId: '190' };
+	assert.equal(arcpayBuyNotice(current, unnamed, 'Wallet error.', formatName), 'Token 190: Wallet error.');
 });
 
 const arcpayBuy = {
