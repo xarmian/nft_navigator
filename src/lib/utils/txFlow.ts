@@ -115,7 +115,9 @@ export async function runArcpayBuy<T extends { owner: string }>(opts: {
 	const status = classifyBuyerOwner(opts.initialOwner, token?.owner, opts.buyer);
 	if (token && status === 'confirmed') return { status, token };
 	if (token && status === 'unexpected') {
-		return { status, token, notice: 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.' };
+		// The Arcpay window has its own account picker, so the buyer may not be the connected wallet.
+		const owner = `${token.owner.slice(0, 8)}...${token.owner.slice(-8)}`;
+		return { status, token, notice: `The token now belongs to ${owner}, not to the wallet connected here. If you chose that account in the Arcpay window, the purchase is complete. If not, check the transaction in the explorer.` };
 	}
 	return { status: 'pending', token, notice: 'The purchase has not been confirmed yet. It may still complete.' };
 }

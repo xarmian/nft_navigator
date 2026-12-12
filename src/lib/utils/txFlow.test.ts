@@ -469,12 +469,12 @@ test('runArcpayBuy discards a read when stopped during polling or the final read
 	}
 });
 
-test('runArcpayBuy reports a change to an unexpected owner', async () => {
-	const token = { owner: 'other' };
+test('runArcpayBuy tells the buyer which account received the token when it is not the connected wallet', async () => {
+	const token = { owner: 'TP33CGHWFSRX5FPVRUF2M2QXUMZE25KBUTYY3FQD34RDQF2B5Z6B4YKJXU' };
 	const result = await runArcpayBuy({ ...arcpayBuy, read: async () => token });
 	assert.deepEqual(result, {
 		status: 'unexpected', token,
-		notice: 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.'
+		notice: 'The token now belongs to TP33CGHW...6B4YKJXU, not to the wallet connected here. If you chose that account in the Arcpay window, the purchase is complete. If not, check the transaction in the explorer.'
 	});
 });
 
