@@ -13,10 +13,15 @@ function validRoyalties(value: unknown): value is string {
 
 export function listingMetadata(metadata?: { royalties?: unknown }): string {
 	let royalties = metadata?.royalties;
-	if (royalties === undefined || royalties === '') {
+	if (royalties === undefined || royalties === null || royalties === '') {
 		royalties = Buffer.alloc(royaltyBytes).toString('base64');
 	} else if (!validRoyalties(royalties)) {
 		throw new Error('This token has invalid royalty data.');
 	}
 	return JSON.stringify({ ...metadata, royalties });
+}
+
+/** The exemption belongs to the collection, so a first listing and a re-price get the same answer. */
+export function shouldEnforceRoyalties(contractId: number | string, exemptCollections: number[]): boolean {
+	return !exemptCollections.includes(Number(contractId));
 }

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import algosdk from 'algosdk';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { listingMetadata } from './listingMetadata.ts';
+import { listingMetadata, shouldEnforceRoyalties } from './listingMetadata.ts';
 
 // The decoder used by mp.list is private. Run the installed implementation.
 const source = readFileSync(new URL(import.meta.resolve('ulujs/utils/mp.js')), 'utf8');
@@ -49,6 +49,7 @@ test('keeps valid unpadded base64 intact', () => {
 for (const [label, metadata] of [
 	['missing metadata', undefined],
 	['missing royalties', {}],
+	['null royalties', { royalties: null }],
 	['empty royalties', { royalties: '' }]
 ] as const) {
 	test(`ulujs reads zero points and zero addresses for ${label}`, () => {
@@ -77,3 +78,9 @@ for (const [label, royalties] of [
 		assert.throws(() => listingMetadata({ royalties }), /invalid royalty data/i);
 	});
 }
+
+test('exempts a collection from royalties by its contract id, as a number or a string', () => {
+	assert.equal(shouldEnforceRoyalties(421076, [421076]), false);
+	assert.equal(shouldEnforceRoyalties('421076', [421076]), false);
+	assert.equal(shouldEnforceRoyalties(421077, [421076]), true);
+});

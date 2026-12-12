@@ -17,7 +17,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { zeroAddress, NAUTILUS_CONTRACT_ID as ctcInfoMp206, WVOI2_CONTRACT_ID as TOKEN_WVOI2, TOKEN_NAUT_VOI_STAKING } from '$lib/data/constants';
     import Share from './Share.svelte';
-    import { listingMetadata } from '$lib/utils/listingMetadata';
+    import { listingMetadata, shouldEnforceRoyalties } from '$lib/utils/listingMetadata';
     import { onMount } from 'svelte';
     import { toast } from '@zerodevx/svelte-toast';
     export let showModal: boolean;
@@ -175,7 +175,7 @@
                         wrappedNetworkTokenId: TOKEN_WVOI2, // number 
                         mpContractId: ctcInfoMp206, // number 
                         extraTxns: [], // extra transaction to include before listing txn (optional)
-                        enforceRoyalties: [TOKEN_NAUT_VOI_STAKING].includes(listingAtSubmit?.collectionId || 0) ? false : true, // include royalty payout in listing (optional, default=false)
+                        enforceRoyalties: shouldEnforceRoyalties(contractId, [TOKEN_NAUT_VOI_STAKING]), // include royalty payout in listing (optional, default=false)
                         skipEnsure: true, // skip ensure (optional, default=false)
                         listingsToDelete: listingAtSubmit ? [listingAtSubmit as unknown as NFTIndexerListingI] : [], // listing ids to delete (optional)
                     }
