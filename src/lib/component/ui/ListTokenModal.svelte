@@ -261,7 +261,10 @@
                 if (shouldStop()) return;
                 if (result.done && result.value?.length) listingsRemain = true;
                 sendingView = result.done ? SendingView.Cleared : SendingView.Pending;
-                refreshOnClose = result.done;
+                if (result.done) {
+                    if (destroyed) invalidateAll();
+                    else refreshOnClose = true;
+                }
                 return;
             }
 
