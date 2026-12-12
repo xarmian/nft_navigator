@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
-    import { hasArcpayResult, pollUntil, sharedTxGate, classifyBuyerOwner, tokenAfterSend } from '$lib/utils/txFlow';
+    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
@@ -378,38 +378,19 @@
         waitingForConfirmationModal = false;
 
         try {
-            const initialOwner = token.owner;
-            const buyer = $selectedWallet?.address;
-            const txId = await buyTokenArcpay(listing.transactionId);
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return false;
-            if (!hasArcpayResult(txId)) {
-                arcpayNotice = 'No transaction was submitted.';
-                return false;
-            }
-            waitingForConfirmationModal = true;
-            const { contractId, tokenId } = token;
-            const result = await pollUntil({
-                attempts: 12,
-                delayMs: 2000,
-                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
+            const { contractId, tokenId, owner: initialOwner } = token;
+            const listingId = listing.transactionId;
+            const result = await runArcpayBuy({
+                buy: () => buyTokenArcpay(listingId),
                 read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
-                isDone: (t) => !!t && t.owner !== initialOwner,
+                initialOwner,
+                buyer: $selectedWallet?.address,
+                onSubmitted: () => { waitingForConfirmationModal = true; },
+                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
             });
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return false;
-            switch (classifyBuyerOwner(initialOwner, result.value?.owner, buyer)) {
-                case 'confirmed':
-                    token = result.value!;
-                    listing = null;
-                    break;
-                case 'unexpected':
-                    arcpayNotice = 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.';
-                    token = result.value!;
-                    break;
-                case 'pending':
-                    arcpayNotice = 'The purchase has not been confirmed yet. It may still complete.';
-                    if (result.value) token = result.value;
-                    break;
-            }
+            if ('notice' in result) arcpayNotice = result.notice;
+            if ('token' in result && result.token) token = result.token;
+            if (result.status === 'confirmed') listing = null;
         } catch(err: any) {
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return false;
             arcpayNotice = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';

@@ -65,6 +65,45 @@ export function classifyBuyerOwner(initial: string, observed: string | undefined
 	return classifyOwner(initial, observed, buyer);
 }
 
+type ArcpayBuyResult<T> =
+	| { status: 'stopped' }
+	| { status: 'not-submitted'; notice: string }
+	| { status: 'confirmed'; token: T }
+	| { status: 'unexpected'; token: T; notice: string }
+	| { status: 'pending'; token: T | undefined; notice: string };
+
+export async function runArcpayBuy<T extends { owner: string }>(opts: {
+	buy: () => Promise<string | undefined>;
+	read: () => Promise<T | undefined>;
+	initialOwner: string;
+	buyer: string | undefined;
+	onSubmitted: () => void;
+	shouldStop: () => boolean;
+	sleep?: (ms: number) => Promise<void>;
+}): Promise<ArcpayBuyResult<T>> {
+	const txId = await opts.buy();
+	if (opts.shouldStop()) return { status: 'stopped' };
+	if (!hasArcpayResult(txId)) return { status: 'not-submitted', notice: 'No transaction was submitted.' };
+
+	opts.onSubmitted();
+	const { stopped, value: token } = await pollUntil({
+		attempts: 12,
+		delayMs: 2000,
+		sleep: opts.sleep,
+		shouldStop: opts.shouldStop,
+		read: opts.read,
+		isDone: t => !!t && t.owner !== opts.initialOwner
+	});
+	if (stopped || opts.shouldStop()) return { status: 'stopped' };
+
+	const status = classifyBuyerOwner(opts.initialOwner, token?.owner, opts.buyer);
+	if (token && status === 'confirmed') return { status, token };
+	if (token && status === 'unexpected') {
+		return { status, token, notice: 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.' };
+	}
+	return { status: 'pending', token, notice: 'The purchase has not been confirmed yet. It may still complete.' };
+}
+
 export function countPending(initial: string[], observed: (string | undefined)[]): number {
 	return initial.filter((value, i) => classifyChange(value, observed[i]) === 'pending').length;
 }

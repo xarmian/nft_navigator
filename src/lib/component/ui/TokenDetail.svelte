@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Token, Collection, Listing, Currency } from '$lib/data/types';
     import TokenName from '$lib/component/ui/TokenName.svelte';
-    import { hasArcpayResult, pollUntil, sharedTxGate, tokenAfterSend } from '$lib/utils/txFlow';
+    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, sameTokenKey, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from 'avm-wallet-svelte';
@@ -15,7 +15,7 @@
 	import BuyTokenModal from './BuyTokenModal.svelte';
     import ListTokenModal from './ListTokenModal.svelte';
     import NautilusLogo from '$lib/assets/nautilus.svg';
-    import { getListings as getListingsArcpay, invalidateListingsCache, listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
+    import { buyToken as buyTokenArcpay, getListings as getListingsArcpay, invalidateListingsCache, listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
     import type { Listing as AListing } from '$lib/arcpay';
     import { browser } from '$app/environment';
     import TokenDetailModal from './TokenDetailModal.svelte';
@@ -304,7 +304,43 @@
     }
 
     function buyToken() {
-        showBuyTokenModal = true;        
+        if (listing?.source === 'arcpay') return buyArcpay(listing.transactionId);
+        showBuyTokenModal = true;
+    }
+
+    async function buyArcpay(listingId: string) {
+        if (!browser) return;
+        const ticket = arcpayGate.tryStart();
+        if (ticket === null) { arcpayNotice = 'Another transaction is still waiting on your wallet. Wait for it to finish, then try again.'; return; }
+        arcpayBusy = true;
+        const myRun = ++arcpayRun;
+        arcpayNotice = null;
+        waitingForConfirmationModal = false;
+
+        try {
+            const { contractId, tokenId, owner: initialOwner } = token;
+            const result = await runArcpayBuy({
+                buy: () => buyTokenArcpay(listingId),
+                read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
+                initialOwner,
+                buyer: $selectedWallet?.address,
+                onSubmitted: () => { waitingForConfirmationModal = true; },
+                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
+            });
+            if ('notice' in result) arcpayNotice = result.notice;
+            if ('token' in result && result.token && sameTokenKey(token, result.token)) {
+                token = result.token;
+                if (result.status === 'confirmed') listing = null;
+            }
+        } catch(err) {
+            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
+            const message = (err as { message?: unknown } | null)?.message;
+            arcpayNotice = typeof message === 'string' ? message : 'The wallet service returned an error.';
+        } finally {
+            arcpayGate.end(ticket);
+            arcpayBusy = arcpayGate.busy;
+            if (myRun === arcpayRun) waitingForConfirmationModal = false;
+        }
     }
 
     async function listArcpay() {
@@ -648,8 +684,8 @@
                         {#if listing && !listing.sale && !listing.delete && $selectedWallet && listing.seller !== $selectedWallet.address}
                             <div class="transform {isExpanded ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'} transition-all duration-300 delay-400">
                                 <div class="flex gap-2">
-                                    <button on:click|stopPropagation|preventDefault={buyToken}
-                                            class="flex-1 flex flex-col items-center justify-center gap-1 px-3 py-2 bg-blue-500/90 hover:bg-blue-600/90 text-white rounded-lg transition-colors backdrop-blur-sm">
+                                    <button on:click|stopPropagation|preventDefault={buyToken} disabled={listing.source === 'arcpay' && arcpayBusy}
+                                            class="disabled:opacity-50 disabled:cursor-not-allowed flex-1 flex flex-col items-center justify-center gap-1 px-3 py-2 bg-blue-500/90 hover:bg-blue-600/90 text-white rounded-lg transition-colors backdrop-blur-sm">
                                         <div class="flex items-center gap-2">
                                             <i class="fas fa-shopping-cart text-sm"></i>
                                             <span class="text-sm font-medium">Buy Now</span>
@@ -822,8 +858,8 @@
                         {/if}
                     {:else if listing && !listing.sale && !listing.delete && $selectedWallet}
                         <div class="p-2 space-y-1">
-                            <button on:click={buyToken}
-                                    class="w-full flex flex-col gap-1 px-3 py-2 text-sm text-white/90 hover:bg-white/10 rounded-lg transition-colors">
+                            <button on:click={buyToken} disabled={listing.source === 'arcpay' && arcpayBusy}
+                                    class="disabled:opacity-50 disabled:cursor-not-allowed w-full flex flex-col gap-1 px-3 py-2 text-sm text-white/90 hover:bg-white/10 rounded-lg transition-colors">
                                 <div class="flex items-center gap-2">
                                     <i class="fas fa-shopping-cart w-4"></i>
                                     <span>Buy Now</span>

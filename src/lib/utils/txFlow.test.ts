@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isSubmitted, hasArcpayResult, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
+import { isSubmitted, hasArcpayResult, runArcpayBuy, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
 
 test('planStop: no run active', () => assert.deepEqual(planStop({ runActive: false, submitted: false, walletOpen: false, landed: 0, sentCount: 0, total: 1 }), { stop: true, view: 'keep', warn: false }));
 test('planStop: submitted while wallet open', () => assert.deepEqual(planStop({ runActive: true, submitted: true, walletOpen: true, landed: 0, sentCount: 0, total: 1 }), { stop: false, view: 'keep', warn: false }));
@@ -378,6 +378,110 @@ test('isSubmitted accepts only true', () => {
 test('hasArcpayResult requires non-whitespace text', () => {
 	assert.equal(hasArcpayResult('abc'), true);
 	for (const value of [undefined, null, '', '   ', 5, {}]) assert.equal(hasArcpayResult(value), false);
+});
+
+const arcpayBuy = {
+	buy: async () => 'tx',
+	read: async () => ({ owner: 'buyer' }),
+	initialOwner: 'seller',
+	buyer: 'buyer',
+	onSubmitted: () => undefined,
+	shouldStop: () => false,
+	sleep: async () => undefined
+};
+
+test('runArcpayBuy signals submission once before polling and retries a failed read', async () => {
+	const events: string[] = [];
+	const token = { owner: 'buyer', tokenId: '42' };
+	let reads = 0;
+	const result = await runArcpayBuy({
+		...arcpayBuy,
+		buy: async () => { events.push('buy'); return 'tx'; },
+		onSubmitted: () => events.push('submitted'),
+		read: async () => {
+			events.push('read');
+			if (++reads === 1) throw new Error('read failed');
+			return token;
+		}
+	});
+	assert.deepEqual(events, ['buy', 'submitted', 'read', 'read']);
+	assert.deepEqual(result, { status: 'confirmed', token });
+});
+
+test('runArcpayBuy skips submission and reads without a transaction ID', async () => {
+	for (const id of ['', undefined]) {
+		let reads = 0;
+		const result = await runArcpayBuy({
+			...arcpayBuy,
+			buy: async () => id,
+			onSubmitted: () => assert.fail('unexpected submission'),
+			read: async () => { reads++; return undefined; }
+		});
+		assert.deepEqual(result, { status: 'not-submitted', notice: 'No transaction was submitted.' });
+		assert.equal(reads, 0);
+	}
+});
+
+test('runArcpayBuy stops immediately after buying without signaling submission or reading', async () => {
+	let stopped = false;
+	let reads = 0;
+	const result = await runArcpayBuy({
+		...arcpayBuy,
+		buy: async () => { stopped = true; return 'tx'; },
+		shouldStop: () => stopped,
+		onSubmitted: () => assert.fail('unexpected submission'),
+		read: async () => { reads++; return undefined; }
+	});
+	assert.deepEqual(result, { status: 'stopped' });
+	assert.equal(reads, 0);
+});
+
+test('runArcpayBuy discards a read when stopped during polling or the final read', async () => {
+	for (const owner of ['seller', 'buyer']) {
+		let reads = 0;
+		const result = await runArcpayBuy({
+			...arcpayBuy,
+			shouldStop: () => reads > 0,
+			read: async () => { reads++; return { owner }; }
+		});
+		assert.deepEqual(result, { status: 'stopped' });
+		assert.equal(reads, 1);
+	}
+});
+
+test('runArcpayBuy reports a change to an unexpected owner', async () => {
+	const token = { owner: 'other' };
+	const result = await runArcpayBuy({ ...arcpayBuy, read: async () => token });
+	assert.deepEqual(result, {
+		status: 'unexpected', token,
+		notice: 'The token owner changed to an address other than the buyer. Check the transaction in the explorer.'
+	});
+});
+
+test('runArcpayBuy returns the last token after 12 attempts with no ownership change', async () => {
+	const { sleep, calls } = fakeSleep();
+	let reads = 0;
+	const result = await runArcpayBuy({
+		...arcpayBuy, sleep,
+		read: async () => ({ owner: 'seller', revision: ++reads })
+	});
+	assert.deepEqual(calls, Array(12).fill(2000));
+	assert.deepEqual(result, {
+		status: 'pending', token: { owner: 'seller', revision: 12 },
+		notice: 'The purchase has not been confirmed yet. It may still complete.'
+	});
+});
+
+test('runArcpayBuy leaves an ownership change pending without a buyer address', async () => {
+	const { sleep, calls } = fakeSleep();
+	const result = await runArcpayBuy({ ...arcpayBuy, sleep, buyer: undefined });
+	assert.equal(result.status, 'pending');
+	assert.deepEqual(calls, [2000]);
+});
+
+test('runArcpayBuy propagates a rejected purchase', async () => {
+	const error = new Error('purchase failed');
+	await assert.rejects(runArcpayBuy({ ...arcpayBuy, buy: async () => { throw error; } }), error);
 });
 
 test('pollUntil completes on first read', async () => {
