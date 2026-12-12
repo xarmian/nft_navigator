@@ -308,22 +308,46 @@ test('cancel includes four of nine deletes when the whole group is too large', a
 	assert.deepEqual(plan, { txns: success(6, 'cancel').txns, deletedIds: ids.slice(0, 4) });
 });
 
-test('cancel uses a single 15-second deadline across builds including a hung retry', async (t) => {
+test('cancel gives the lookup and every build one 3-second budget together', async (t) => {
 	t.mock.timers.enable({ apis: ['setTimeout'] });
 	const calls: number[] = [];
+	let settled = false;
 	const plan = planCancel({
-		findIds: async () => [1n, 2n],
+		findIds: async () => {
+			t.mock.timers.tick(1500);
+			return [1n, 2n];
+		},
 		buildCancel: async (batch) => {
 			calls.push(batch.length);
 			if (batch.length === 2) {
-				t.mock.timers.tick(10000);
+				t.mock.timers.tick(1000);
 				return failure;
 			}
 			return new Promise<never>(() => {});
 		}
-	});
+	}).finally(() => (settled = true));
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(calls, [2, 1]);
-	t.mock.timers.tick(5000);
+	assert.equal(settled, false);
+	t.mock.timers.tick(499);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(settled, false);
+	t.mock.timers.tick(1);
 	assert.equal(await plan, null);
+});
+
+test('cancel starts no further build once its budget is spent', async () => {
+	const calls: number[] = [];
+	const plan = await planCancel({
+		timeoutMs: 5,
+		findIds: async () => [1n, 2n, 3n, 4n],
+		buildCancel: async (batch) => {
+			calls.push(batch.length);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return failure;
+		}
+	});
+	assert.equal(plan, null);
+	await new Promise((resolve) => setTimeout(resolve, 40));
+	assert.deepEqual(calls, [4]);
 });

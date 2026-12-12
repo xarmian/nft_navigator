@@ -64,6 +64,7 @@
     let cancelling = false;
     let clearing = false;
     let listingsRemain = false;
+    let refreshOnClose = false;
     let returnToPriceEntry = false;
 
     $: imageUrl = (token && token.metadataURI) ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token?.metadata?.image ?? '';
@@ -87,6 +88,7 @@
             unsubscribe();
             // The parent can unmount the modal before the dialog fires its close event.
             reportListing();
+            refreshAfterClear();
         };
     });
 
@@ -95,6 +97,14 @@
         const listedToken = latestToken;
         latestToken = undefined;
         onAfterSend(listedToken);
+    }
+
+    // The page reloads only after the modal closes: a token with no listing can leave the page's
+    // list, and that would close the modal before the user can list again.
+    function refreshAfterClear() {
+        if (!refreshOnClose) return;
+        refreshOnClose = false;
+        invalidateAll();
     }
 
     function validatePrice() {
@@ -251,7 +261,7 @@
                 if (shouldStop()) return;
                 if (result.done && result.value?.length) listingsRemain = true;
                 sendingView = result.done ? SendingView.Cleared : SendingView.Pending;
-                if (result.done) invalidateAll();
+                refreshOnClose = result.done;
                 return;
             }
 
@@ -359,6 +369,7 @@
         stopRun();
         if (stoppedWaiting) toast.push(stopSummary({ landed: 0, total: 1, promptOpen: true, doneWord: 'done' }), { duration: 12000 });
         reportListing();
+        refreshAfterClear();
         reset();
         onClose();
     }
@@ -507,9 +518,9 @@
                 </div>
             {:else if sendingView === 'deleted'}
                 <div class="flex flex-col items-center m-2">
-                    <div class="text-xl font-bold">Token Listing Deleted</div>
+                    <div class="text-xl font-bold">Listing Canceled</div>
                     <div class="mt-2 text-gray-400">
-                        The token listing has been deleted
+                        This token is no longer for sale.
                     </div>
                     <div class="mt-2 text-gray-400 flex flex-col">
                         <div class="font-bold">Transaction ID</div>
