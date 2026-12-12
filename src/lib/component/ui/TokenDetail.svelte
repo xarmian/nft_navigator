@@ -15,7 +15,7 @@
 	import BuyTokenModal from './BuyTokenModal.svelte';
     import ListTokenModal from './ListTokenModal.svelte';
     import NautilusLogo from '$lib/assets/nautilus.svg';
-    import { getListings as getListingsArcpay, listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
+    import { getListings as getListingsArcpay, invalidateListingsCache, listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
     import type { Listing as AListing } from '$lib/arcpay';
     import { browser } from '$app/environment';
     import TokenDetailModal from './TokenDetailModal.svelte';
@@ -125,7 +125,9 @@
             if (arcpayListing) {
                 const processedListing = await processArcpayListing(arcpayListing);
                 if (processedListing) {
-                    listing = processedListing;
+                    listing = processedListing.listing;
+                    currency = processedListing.currency;
+                    return;
                 }
             }
             else {
@@ -325,6 +327,7 @@
             }
             waitingForConfirmationModal = true;
             const shouldStop = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket);
+            let approvedToken: Token | undefined;
             const result = await pollUntil({
                 attempts: 12,
                 delayMs: 2000,
@@ -335,14 +338,17 @@
                         getListingsArcpay(submittedToken, true),
                     ]);
                     if (shouldStop()) return;
+                    if (current && current.approved !== zeroAddress && current.approved !== initialApproved) {
+                        approvedToken = current;
+                    }
                     const live = listings.find(item => isArcpayListingLive(item, listingId, submittedToken));
                     return { current, live };
                 },
-                isDone: (state) => !!state?.live || (!!state?.current &&
-                    state.current.approved !== zeroAddress && state.current.approved !== initialApproved),
+                isDone: (state) => !!state?.live,
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            if (result.value?.current) token = result.value.current;
+            const refreshedToken = result.value?.current ?? approvedToken;
+            if (refreshedToken) token = refreshedToken;
             if (result.done && result.value) {
                 try {
                     const arcpayListing = result.value.live;
@@ -351,14 +357,16 @@
                         const processedListing = await processArcpayListing(arcpayListing);
                         if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
                         if (processedListing) {
-                            listing = processedListing;
+                            listing = processedListing.listing;
+                            currency = processedListing.currency;
                         }
                     }
                 } catch(err) {
                     console.error('arcpay listing refresh failed', err);
                 }
             } else {
-                arcpayNotice = 'The change has not been confirmed yet. It may still complete.';
+                invalidateListingsCache();
+                if (!approvedToken) arcpayNotice = 'The change has not been confirmed yet. It may still complete.';
             }
         } catch(err: any) {
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
@@ -370,7 +378,7 @@
         }
     }
 
-    async function processArcpayListing(arcpayListing: AListing): Promise<Listing | null> {
+    async function processArcpayListing(arcpayListing: AListing): Promise<{ listing: Listing; currency: Currency } | null> {
         if (arcpayListing && (arcpayListing.status === 'active' || arcpayListing.status === 'pending')) {
             let c = await getCurrency(Number(arcpayListing.currency));
             
@@ -432,7 +440,7 @@
                 baseListing.sales = mappedSales;
                 baseListing.auctions = mappedAuctions;
 
-                return baseListing;
+                return { listing: baseListing, currency: c };
             }
         }
         return null;
