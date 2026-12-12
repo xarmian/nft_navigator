@@ -13,6 +13,7 @@
     import CollectionStats from './components/CollectionStats.svelte';
     import CollectionTabs from './components/CollectionTabs.svelte';
     import { invalidateAll } from '$app/navigation';
+    import { isBurned, tokenFilters } from '$lib/utils/collectionTabs';
     import { isActiveQuery, queryKey, createLatestGate, searchView } from '$lib/utils/tokenSearch';
     import type { SearchStatus } from '$lib/utils/tokenSearch';
     import { parseTokenNumberQuery, mergeTokenIdMatch, pinTokenFirst } from '$lib/utils/tokenNumberSearch';
@@ -333,7 +334,7 @@
                 }
 
             } else if (currentView === 'burned') {
-                tokensToDisplay = cached.tokens.filter(t => t.isBurned === 'true');
+                tokensToDisplay = cached.tokens.filter(t => isBurned(t.isBurned));
                 
                 // Load burned data if not already loaded
                 if (!tabDataLoaded.burned && !loading) {
@@ -624,8 +625,7 @@
                 contractId: contractId.toString(),
                 fetch,
                 limit: 50,
-                // Using a type-safe way to pass the isBurned filter
-                metadataProperties: { "isBurned": "true" }
+                isBurned: true
             });
             if (destroyed) return;
             
@@ -657,30 +657,15 @@
                 // Create metadata properties filter from current filters
                 const metadataProperties = createMetadataFilters(filters);
                 
-                // Parameters for the API call
-                const params: any = {
+                const response = await getTokensWithPagination({
                     contractId: contractId.toString(),
                     fetch,
                     limit: 50,
                     nextToken: tokensNextToken || undefined,
                     metadataSearch: searchText || undefined,
-                    metadataProperties: Object.keys(metadataProperties).length > 0 ? metadataProperties : undefined
-                };
-                
-                // Add owner filter for 'mine' tab
-                if (currentView === 'mine' && wallet?.address) {
-                    params.owner = wallet.address;
-                }
-                
-                // Add isBurned filter for 'burned' tab using metadataProperties
-                if (currentView === 'burned') {
-                    params.metadataProperties = {
-                        ...params.metadataProperties,
-                        "isBurned": "true"
-                    };
-                }
-                
-                const response = await getTokensWithPagination(params);
+                    metadataProperties,
+                    ...tokenFilters(currentView, wallet?.address)
+                });
                 if (destroyed) return;
 
                 // The query changed while this page was loading; the new search owns the cache and cursor

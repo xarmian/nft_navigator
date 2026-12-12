@@ -129,6 +129,7 @@ export interface ISale {
 }
 
 export interface GetTokensParams {
+    isBurned?: boolean;
     contractId?: string | number;
     tokenId?: string;
     tokenIds?: string;  // comma-separated list of tokenIds
@@ -1008,6 +1009,7 @@ export async function getTokensWithPagination(params: GetTokensParams): Promise<
     if (params.contractId) urlParams.append('contractId', params.contractId.toString());
     if (params.tokenId) urlParams.append('tokenId', params.tokenId);
     if (params.owner) urlParams.append('owner', params.owner);
+    if (params.isBurned !== undefined) urlParams.append('isBurned', String(params.isBurned));
     if (params.limit) urlParams.append('limit', params.limit.toString());
     if (params.nextToken) urlParams.append('next-token', params.nextToken);
     // Only add includes if it's specified and not the default 'metadata' value
