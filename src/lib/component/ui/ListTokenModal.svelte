@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Currency, Listing, Metadata, Token } from '$lib/data/types';
+	import type { Currency, Listing, Token } from '$lib/data/types';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
     import { classifyListing, confirmsListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
     import { getListings } from '$lib/utils/mimir';
@@ -17,7 +17,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { zeroAddress, NAUTILUS_CONTRACT_ID as ctcInfoMp206, WVOI2_CONTRACT_ID as TOKEN_WVOI2, TOKEN_NAUT_VOI_STAKING } from '$lib/data/constants';
     import Share from './Share.svelte';
-    import { decodeRoyalties } from '$lib/utils/functions';
+    import { listingMetadata } from '$lib/utils/listingMetadata';
     import { onMount } from 'svelte';
     import { toast } from '@zerodevx/svelte-toast';
     export let showModal: boolean;
@@ -138,29 +138,19 @@
                 salePriceAU = validatePrice();
                 if (salePriceAU === undefined) return;
 
-                // create a clone of token and decode royalties
-                const metadata = JSON.parse(JSON.stringify(token.metadata??'{}'));
-                let royalties = undefined;
-                if (metadata?.royalties) {
-                    metadata.royalties = decodeRoyalties(metadata?.royalties);
-                    royalties = metadata.royalties;
-                }
-
-                // copy token (Token) to NFTIndexerTokenI
-                const t: NFTIndexerTokenI = {
-                    contractId: Number(token.contractId), // number
-                    tokenId: Number(token.tokenId), // number
-                    owner: token.owner, // string
-                    metadata: JSON.stringify(metadata??'{}'),
-                    metadataURI: token.metadataURI, // string
-                    "mint-round": Number(token.mintRound), // number
-                    approved: token.approved, // string
-                    royalties: royalties, // string
+                const listingToken: NFTIndexerTokenI = {
+                    contractId: Number(contractId),
+                    tokenId: Number(tokenId),
+                    owner: submittedToken.owner,
+                    metadata: listingMetadata(submittedToken.metadata),
+                    metadataURI: submittedToken.metadataURI,
+                    "mint-round": Number(submittedToken.mintRound),
+                    approved: submittedToken.approved,
                 };
 
                 resp = await mp.list(
                     fromAddr, // string
-                    t as NFTIndexerTokenI, // NFTIndexerTokenI
+                    listingToken,
                     salePriceAU, // string (AU) (ex "10000000000")
                     listingCurrency, // ARC200IndexerToken
                     {
