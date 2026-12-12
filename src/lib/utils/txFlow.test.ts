@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isSubmitted, hasArcpayResult, runArcpayBuy, arcpayBuyNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
+import { isSubmitted, hasArcpayResult, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
 
 test('planStop: no run active', () => assert.deepEqual(planStop({ runActive: false, submitted: false, walletOpen: false, landed: 0, sentCount: 0, total: 1 }), { stop: true, view: 'keep', warn: false }));
 test('planStop: submitted while wallet open', () => assert.deepEqual(planStop({ runActive: true, submitted: true, walletOpen: true, landed: 0, sentCount: 0, total: 1 }), { stop: false, view: 'keep', warn: false }));
@@ -45,6 +45,31 @@ test('sameTokenKey compares equal ids', () => assert.equal(sameTokenKey(keyItem(
 test('sameTokenKey compares numeric and string ids as equal', () => assert.equal(sameTokenKey(keyItem(1, 2), keyItem('1', '2')), true));
 test('sameTokenKey detects a different token id', () => assert.equal(sameTokenKey(keyItem(1, 2), keyItem(1, 3)), false));
 test('sameTokenKey detects a different contract id', () => assert.equal(sameTokenKey(keyItem(1, 2), keyItem(2, 2)), false));
+
+const purchaseToken = keyItem(1, '2');
+const purchaseListing = { collectionId: 1, tokenId: '2', source: 'nautilus' };
+
+test('nautilusPurchase keeps the token and listing selected at purchase time', () => {
+	assert.deepEqual(nautilusPurchase(purchaseToken, purchaseListing), { token: purchaseToken, listing: purchaseListing });
+});
+
+test('nautilusPurchase skips Arcpay listings', () => {
+	assert.equal(nautilusPurchase(purchaseToken, { ...purchaseListing, source: 'arcpay' }), null);
+});
+
+test('nautilusPurchase skips a missing listing', () => {
+	assert.equal(nautilusPurchase(purchaseToken, null), null);
+});
+
+test('nautilusPurchase reports a mismatched token or collection', () => {
+	assert.equal(nautilusPurchase(keyItem(1, 3), purchaseListing), listingMismatchNotice);
+	assert.equal(nautilusPurchase(keyItem(3, 2), purchaseListing), listingMismatchNotice);
+});
+
+test('nautilusPurchase matches numeric and string IDs for a default Nautilus listing', () => {
+	const listing = { collectionId: '1', tokenId: 2, source: null };
+	assert.deepEqual(nautilusPurchase(purchaseToken, listing), { token: purchaseToken, listing });
+});
 
 test('createRunGate isCurrent is true for the live ticket', () => {
 	const gate = createRunGate();
@@ -383,21 +408,21 @@ test('hasArcpayResult requires non-whitespace text', () => {
 const purchased = { contractId: 1, tokenId: '190', metadata: { name: 'VOIBOIS' } };
 const formatName = (name: string, id: string) => `${name} #${id}`;
 
-test('arcpayBuyNotice leaves the message unchanged for a refreshed copy of the purchased token', () => {
+test('arcpayTokenNotice leaves the message unchanged for a refreshed copy of the purchased token', () => {
 	const message = 'No transaction was submitted.';
-	assert.equal(arcpayBuyNotice({ ...purchased }, purchased, message, formatName), message);
+	assert.equal(arcpayTokenNotice({ ...purchased }, purchased, message, formatName), message);
 });
 
-test('arcpayBuyNotice names the purchased token when the view shows another token', () => {
+test('arcpayTokenNotice names the purchased token when the view shows another token', () => {
 	const message = 'The purchase has not been confirmed yet. It may still complete.';
 	const current = { contractId: 1, tokenId: '191', metadata: { name: 'Other' } };
-	assert.equal(arcpayBuyNotice(current, purchased, message, formatName), `VOIBOIS #190: ${message}`);
+	assert.equal(arcpayTokenNotice(current, purchased, message, formatName), `VOIBOIS #190: ${message}`);
 });
 
-test('arcpayBuyNotice falls back to the token ID when the collection changed and the purchase has no name', () => {
+test('arcpayTokenNotice falls back to the token ID when the collection changed and the purchase has no name', () => {
 	const current = { contractId: 2, tokenId: '190' };
 	const unnamed = { contractId: 1, tokenId: '190' };
-	assert.equal(arcpayBuyNotice(current, unnamed, 'Wallet error.', formatName), 'Token 190: Wallet error.');
+	assert.equal(arcpayTokenNotice(current, unnamed, 'Wallet error.', formatName), 'Token 190: Wallet error.');
 });
 
 const arcpayBuy = {

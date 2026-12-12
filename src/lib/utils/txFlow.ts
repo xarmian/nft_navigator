@@ -69,15 +69,24 @@ export const walletBusyNotice = 'Another transaction is still waiting on your wa
 export const stoppedWaitingNotice = 'Stopped waiting. A wallet request may still be in progress. Check your wallet and the explorer before trying again.';
 export const listingMismatchNotice = 'This listing does not match the token shown. Reload the page and try again.';
 
-export function arcpayBuyNotice(
+export function nautilusPurchase<
+	T extends { contractId: number | string; tokenId: number | string },
+	L extends { collectionId: number | string; tokenId: number | string; source: string | null }
+>(token: T, listing: L | null | undefined) {
+	if (!listing || listing.source === 'arcpay') return null;
+	if (!sameTokenKey(token, { contractId: listing.collectionId, tokenId: listing.tokenId })) return listingMismatchNotice;
+	return { token, listing };
+}
+
+export function arcpayTokenNotice(
 	current: { contractId: number; tokenId: string },
-	purchased: { contractId: number; tokenId: string; metadata?: { name?: string } },
+	captured: { contractId: number; tokenId: string; metadata?: { name?: string } },
 	message: string,
 	formatName: (name: string, tokenId: string) => string
 ): string {
-	if (sameTokenKey(current, purchased)) return message;
-	const name = purchased.metadata?.name?.trim();
-	const label = name ? formatName(name, purchased.tokenId) : `Token ${purchased.tokenId}`;
+	if (sameTokenKey(current, captured)) return message;
+	const name = captured.metadata?.name?.trim();
+	const label = name ? formatName(name, captured.tokenId) : `Token ${captured.tokenId}`;
 	return `${label}: ${message}`;
 }
 

@@ -2,6 +2,7 @@ import type { ArcpayClient } from 'arcpay-sdk';
 import { PUBLIC_ARCPAY_KEY } from '$env/static/public';
 import { get } from 'svelte/store';
 import type { Token } from './data/types';
+import { releaseTopLayer } from './utils/dialogLayer';
 import { writable } from 'svelte/store';
 import type { PostgrestError } from '@supabase/supabase-js';
 
@@ -247,6 +248,9 @@ export const invalidateListingsCache = () => {
     listingStore.set([]);
 }
 
+// The SDK disables its dialog portal, so its window stays inside the element it mounts in.
+const arcpayWindow = { host: 'body > [id^="arcpay-"]', window: '[role="dialog"]' };
+
 export const listToken = async (token: Token): Promise<string> => {
     if (typeof window === 'undefined') return '';
     
@@ -255,10 +259,16 @@ export const listToken = async (token: Token): Promise<string> => {
     if (!client) return '';
 
     client.toggleDarkMode(isDarkMode);
-    const listingId: string = await client.create({
-        assetId: `${token.contractId}/${token.tokenId}`,
-        listingType: 'sale'
-    });
+    let listingId: string;
+    const restore = releaseTopLayer(document, arcpayWindow);
+    try {
+        listingId = await client.create({
+            assetId: `${token.contractId}/${token.tokenId}`,
+            listingType: 'sale'
+        });
+    } finally {
+        restore();
+    }
     console.log('Listing ID:', listingId);
     
     // Invalidate cache after creating a listing
@@ -273,7 +283,13 @@ export const buyToken = async (listingId: string): Promise<string | undefined> =
     
     const isDarkMode = document.documentElement.classList.contains('dark');
     client.toggleDarkMode(isDarkMode);
-    const tx: TransactionConfirmation | undefined = await client.buy(listingId);
+    let tx: TransactionConfirmation | undefined;
+    const restore = releaseTopLayer(document, arcpayWindow);
+    try {
+        tx = await client.buy(listingId);
+    } finally {
+        restore();
+    }
     console.log(tx);
     
     // Invalidate cache after buying a token
@@ -289,7 +305,13 @@ export const cancelListing = async (listingId: string): Promise<string | undefin
     const client = await getArcpayClient();
     if (!client) return undefined;
     
-    const tx: TransactionConfirmation | undefined = await client.cancel(listingId);
+    let tx: TransactionConfirmation | undefined;
+    const restore = releaseTopLayer(document, arcpayWindow);
+    try {
+        tx = await client.cancel(listingId);
+    } finally {
+        restore();
+    }
     
     // Invalidate cache after canceling a listing
     invalidateListingsCache();
