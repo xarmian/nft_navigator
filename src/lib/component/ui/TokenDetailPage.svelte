@@ -2,6 +2,7 @@
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
     import { hasArcpayResult, pollUntil, sharedTxGate, classifyBuyerOwner, tokenAfterSend } from '$lib/utils/txFlow';
+    import { isArcpayListingLive } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
     import { requestWalletPicker } from '../../../stores/walletPicker';
@@ -302,28 +303,37 @@
         waitingForConfirmationModal = false;
 
         try {
-            const initialApproved = token.approved;
-            const txId = await listTokenArcpay(token);
+            const submittedToken = token;
+            const { contractId, tokenId, approved: initialApproved } = submittedToken;
+            const listingId = await listTokenArcpay(submittedToken);
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-            if (!hasArcpayResult(txId)) {
+            if (!hasArcpayResult(listingId)) {
                 arcpayNotice = 'No transaction was submitted.';
                 return;
             }
             waitingForConfirmationModal = true;
-            const { contractId, tokenId } = token;
+            const shouldStop = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket);
             const result = await pollUntil({
                 attempts: 12,
                 delayMs: 2000,
-                shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
-                read: async () => (await getTokens({ contractId, tokenId, invalidate: true }))[0],
-                isDone: (t) => !!t && t.approved !== zeroAddress && t.approved !== initialApproved,
+                shouldStop,
+                read: async () => {
+                    const [[current], listings] = await Promise.all([
+                        getTokens({ contractId, tokenId, invalidate: true }),
+                        getListingsArcpay(submittedToken, true),
+                    ]);
+                    if (shouldStop()) return;
+                    const live = listings.find(item => isArcpayListingLive(item, listingId, submittedToken));
+                    return { current, live };
+                },
+                isDone: (state) => !!state?.live || (!!state?.current &&
+                    state.current.approved !== zeroAddress && state.current.approved !== initialApproved),
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            if (result.value) token = result.value;
+            if (result.value?.current) token = result.value.current;
             if (result.done && result.value) {
                 try {
-                    // Get fresh listing data
-                    const arcpayListing = await getTokenListing(result.value);
+                    const arcpayListing = result.value.live;
                     if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
                     if (arcpayListing) {
                         const processedListing = await processArcpayListing(arcpayListing);

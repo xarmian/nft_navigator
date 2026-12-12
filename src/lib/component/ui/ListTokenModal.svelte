@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Currency, Listing, Metadata, Token } from '$lib/data/types';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
+    import { classifyListing, findConfirmedListing } from '$lib/utils/listingConfirm';
+    import { getListings } from '$lib/utils/mimir';
     import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
@@ -106,6 +108,8 @@
 
             const salePriceAU = doDelete ? '0' : validatePrice();
             if (salePriceAU === undefined) return;
+            const { contractId, tokenId } = token;
+            const seller = fromAddr;
 
             if (doDelete && listing) {
                 // delete listing
@@ -190,7 +194,10 @@
 
             const initialApproved = token.approved;
             const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
-            const { contractId, tokenId } = token;
+            const submittedListing = {
+                collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
+                price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
+            };
             walletOpen = true;
             const status = await signAndSendTransactions([decodedTxns]);
             walletOpen = false;
@@ -202,16 +209,34 @@
             }
             submitted = true;
             sendingView = SendingView.Waiting;
+            let refreshedToken: Token | undefined;
+            let approval: ReturnType<typeof classifyTarget> = 'pending';
             const result = await pollUntil({
-                read: async () => (await getTokens({contractId, tokenId, invalidate: true}))[0],
-                isDone: (t) => !!t && t.approved !== initialApproved,
+                read: async () => {
+                    const [[current], listings] = await Promise.all([
+                        getTokens({ contractId, tokenId, invalidate: true }),
+                        doDelete ? [] : getListings({ collectionId: contractId, tokenId, active: true }),
+                    ]);
+                    if (shouldStop()) return;
+                    if (current) refreshedToken = current;
+                    // Keep an observed approval while waiting for the listings index to catch up.
+                    const change = classifyTarget(initialApproved, current?.approved, expectedApproved);
+                    if (change !== 'pending') approval = change;
+                    const matched = !doDelete && !!findConfirmedListing(listings, submittedListing);
+                    return { current, approval, matched };
+                },
+                isDone: (state) => !!state && (doDelete
+                    ? !!state.current && state.current.approved !== initialApproved
+                    : classifyListing(state.approval, state.matched, false) !== 'pending'),
                 attempts: 30,
                 delayMs: 1000,
                 shouldStop,
             });
             if (myRun !== run || !gate.isCurrent(ticket)) return;
 
-            const classification = classifyTarget(initialApproved, result.value?.approved, expectedApproved);
+            const classification = doDelete
+                ? classifyTarget(initialApproved, result.value?.current?.approved, expectedApproved)
+                : classifyListing(result.value?.approval ?? 'pending', !!result.value?.matched, true);
             if (classification === 'confirmed' && afterAbandon) {
                 sendingView = SendingView.Pending;
                 return;
@@ -225,8 +250,8 @@
                 sendingView = SendingView.Error;
                 return;
             }
-            latestToken = result.value!;
-            if (!destroyed) token = result.value!;
+            latestToken = refreshedToken;
+            if (!destroyed && refreshedToken) token = refreshedToken;
             sendingView = SendingView.Updating;
 
             // wait 5 seconds for indexer to update
