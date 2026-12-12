@@ -91,6 +91,26 @@ export function tokenForConfirmedListing(
 	return { ...(refreshed ?? submitted), approved: expected, marketData: null };
 }
 
+// A reload can return a token index that lags a confirmed change, so report the confirmed token again afterward.
+export async function reloadThenReport<T>(
+	reload: () => Promise<unknown>,
+	confirmed: T | undefined,
+	report: (token: T) => void
+): Promise<void> {
+	try {
+		await reload();
+	} catch (error) {
+		console.warn(error);
+	}
+
+	if (confirmed === undefined) return;
+	try {
+		report(confirmed);
+	} catch (error) {
+		console.warn(error);
+	}
+}
+
 /**
  * The token to show after an Arcpay poll. The last read can lag behind an earlier one that
  * already showed the approval, but a read with a new owner is always newer.
