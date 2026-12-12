@@ -4,19 +4,29 @@ type SortableCollection = Partial<
 	Pick<Collection, 'highforgeData' | 'firstToken' | 'mintRound' | 'popularity'>
 >;
 
+/**
+ * Parses a token's metadata string. Anything that is not a JSON object (missing, malformed,
+ * an HTML error page, `null`, an array or a primitive) gives an empty object, so callers never throw.
+ */
+export function parseMetadataObject(raw: string | null | undefined): Record<string, unknown> {
+	if (!raw) return {};
+	try {
+		const parsed: unknown = JSON.parse(raw);
+		return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+			? (parsed as Record<string, unknown>)
+			: {};
+	} catch {
+		return {};
+	}
+}
+
 export function collectionTitle(c: Pick<Collection, 'highforgeData' | 'firstToken'>): string {
 	// Same precedence as the card: a Highforge title, even an empty one, wins over the metadata name.
 	const title = c.highforgeData?.title;
 	if (title !== null && title !== undefined) return typeof title === 'string' ? title : '';
 
-	const metadata = c.firstToken?.metadata;
-	if (!metadata) return '';
-	try {
-		const name = JSON.parse(metadata)?.name;
-		return typeof name === 'string' ? name.replace(/[1#]/g, '') : '';
-	} catch {
-		return '';
-	}
+	const name = parseMetadataObject(c.firstToken?.metadata).name;
+	return typeof name === 'string' ? name.replace(/[1#]/g, '') : '';
 }
 
 export function sortCollections<T extends SortableCollection>(

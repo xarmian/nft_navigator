@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Collection } from '$lib/data/types';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { collectionTitle, sortCollections } from './collectionSort.ts';
+import { collectionTitle, parseMetadataObject, sortCollections } from './collectionSort.ts';
 
 function collection(metadata: string, title?: string) {
 	return {
@@ -17,6 +17,33 @@ test('collectionTitle uses the Highforge title as the card does and cleans only 
 	assert.equal(collectionTitle(collection(metadata)), 'Fox2');
 	// The card shows an empty Highforge title as blank, so the sort treats it as untitled.
 	assert.equal(collectionTitle(collection(metadata, '')), '');
+});
+
+test('parseMetadataObject returns the object, or an empty object for anything else', () => {
+	assert.deepEqual(parseMetadataObject('{"name":"Fox","image":"ipfs://x"}'), {
+		name: 'Fox',
+		image: 'ipfs://x'
+	});
+	for (const raw of [
+		undefined,
+		null,
+		'',
+		'<!DOCTYPE html><html><body>Not Found</body></html>',
+		'{',
+		'null',
+		'[1,2]',
+		'"text"',
+		'42'
+	]) {
+		assert.deepEqual(parseMetadataObject(raw), {});
+	}
+});
+
+test('collectionTitle and Name sort tolerate metadata that is an HTML page', () => {
+	const html = collection('<!DOCTYPE html><html><body>Not Found</body></html>');
+	const named = collection('{"name":"Ant"}');
+	assert.equal(collectionTitle(html), '');
+	assert.deepEqual(sortCollections([html, named], 'Name', 'Descending'), [html, named]);
 });
 
 test('collectionTitle returns an empty string for missing or invalid token names', () => {

@@ -3,6 +3,7 @@
     import voiGamesImage from '$lib/assets/voi-games-small.png';
 	import NftGamesButton from './NFTGamesButton.svelte';
 	import { getImageUrl } from '$lib/utils/functions';
+	import { parseMetadataObject } from '$lib/utils/collectionSort';
     import { goto } from '$app/navigation';
 
     interface EnvoiMetadata {
@@ -23,8 +24,8 @@
     export let viewType: string = 'row';
     $: token = collection.firstToken;
 
-    $: metadata = (token && token.metadata) ? JSON.parse(token?.metadata??'{}') as TokenMetadata : {} as TokenMetadata;
-    $: metadataName = metadata?.name ?? '';
+    $: metadata = parseMetadataObject(token?.metadata) as TokenMetadata;
+    $: metadataName = typeof metadata.name === 'string' ? metadata.name : '';
     $: imageUrl = metadata?.image ?? '';
 
     let isMintable = false;
