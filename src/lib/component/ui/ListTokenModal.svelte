@@ -73,8 +73,23 @@
         }
     });
 
-    onMount(() => { const unsubscribe = gate.subscribe(busy => { inFlight = busy; }); return () => { destroyed = true; stopRun(); unsubscribe(); }; });
+    onMount(() => {
+        const unsubscribe = gate.subscribe(busy => { inFlight = busy; });
+        return () => {
+            destroyed = true;
+            stopRun();
+            unsubscribe();
+            // The parent can unmount the modal before the dialog fires its close event.
+            reportListing();
+        };
+    });
 
+    function reportListing() {
+        if (sendingView !== SendingView.Listed || !latestToken) return;
+        const listedToken = latestToken;
+        latestToken = undefined;
+        onAfterSend(listedToken);
+    }
 
     function validatePrice() {
         try {
@@ -271,7 +286,7 @@
             gate.end(ticket);
             inFlight = gate.busy;
             if (wasCurrent) stoppedWaiting = false;
-            if (wasCurrent && destroyed && sendingView === SendingView.Listed) onAfterSend(latestToken ?? token);
+            if (wasCurrent && destroyed) reportListing();
             walletOpen = false;
             submitted = false;
             myRunActive = false;
@@ -306,10 +321,7 @@
     function afterClose() {
         stopRun();
         if (stoppedWaiting) toast.push(stopSummary({ landed: 0, total: 1, promptOpen: true, doneWord: 'done' }), { duration: 12000 });
-        console.log('afterClose');
-        if (sendingView === SendingView.Listed) {
-            onAfterSend(latestToken ?? token);
-        }
+        reportListing();
         reset();
         onClose();
     }
