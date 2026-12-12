@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import type { PageData } from './$types';
 	import { MetaTags } from 'svelte-meta-tags';
 	import { fade, fly } from 'svelte/transition';
@@ -324,7 +325,7 @@
                                 <div class="p-2">
                                     <div class="text-sm font-medium text-gray-500 dark:text-gray-400 px-3 py-2">Collections</div>
                                     <div class="collections-list">
-                                        {#each filteredCollections as collection, index (`${collection.contractId}:${index}`)}
+                                        {#each withEachKeys(filteredCollections, (c) => c.contractId) as { item: collection, key }, index (key)}
                                             <button
                                                 class="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg flex items-center space-x-3 {selected === index ? 'bg-blue-50 dark:bg-blue-900/50' : ''}"
                                                 on:click={() => gotoCollection(collection.contractId)}
@@ -354,7 +355,7 @@
                                 <div class="p-2 {filteredCollections.length > 0 ? 'border-t border-gray-200 dark:border-gray-700' : ''}">
                                     <div class="text-sm font-medium text-gray-500 dark:text-gray-400 px-3 py-2">Wallets</div>
                                     <div class="wallets-list">
-                                        {#each filteredWallets as wallet, index (`${wallet.address}:${index}`)}
+                                        {#each withEachKeys(filteredWallets, (w) => w.address) as { item: wallet, key }, index (key)}
                                             <button
                                                 class="w-full text-left px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg flex items-center space-x-3 {selected === (filteredCollections.length + index) ? 'bg-blue-50 dark:bg-blue-900/50' : ''}"
                                                 on:click={() => gotoPortfolio(wallet.address)}
@@ -472,7 +473,7 @@
                 </p>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {#each featuredCollections as collection, i (`${collection.contractId}:${i}`)}
+                {#each withEachKeys(featuredCollections, (c) => c.contractId) as { item: collection, key } (key)}
                     <div class="transform hover:scale-105 transition-transform duration-200">
                         <MultiCollectionView viewType="grid" collections={[collection]} />
                     </div>

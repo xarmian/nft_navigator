@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import { copy } from 'svelte-copy';
     import { toast } from '@zerodevx/svelte-toast';
 	import { onMount } from 'svelte';
@@ -275,7 +276,7 @@
     {:else if initialLoadComplete}
         <!-- Collectors List -->
         <div class="space-y-3">
-            {#each visibleCollectors as collector, i (`${collector.address}:${i}`)}
+            {#each withEachKeys(visibleCollectors, (c) => c.address) as { item: collector, key } (key)}
                 <!-- Collector Item -->
                 <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm overflow-hidden border border-gray-200 dark:border-gray-700 flex items-center p-4 space-x-4">
                     <!-- Avatar -->

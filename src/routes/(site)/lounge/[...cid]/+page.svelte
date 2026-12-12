@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import CreatePost from './CreatePost.svelte';
     import Message from './Message.svelte';
     import { inview } from 'svelte-inview';
@@ -409,7 +410,7 @@
                             </div>
 
                             <div class="flex flex-wrap flex-grow justify-center md:justify-start mt-3 md:mt-0">
-                                {#each tokens.slice(0, displayCountCollection) as token, i (`${token.tokenId}:${i}`)}
+                                {#each withEachKeys(tokens.slice(0, displayCountCollection), (t) => t.tokenId) as { item: token, key } (key)}
                                     <div class="p-1">
                                         <TokenDetail collection={collectionObject} {token} format="small" />
                                     </div>

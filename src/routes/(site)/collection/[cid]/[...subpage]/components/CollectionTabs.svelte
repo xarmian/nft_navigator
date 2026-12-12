@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
   // Components
   import TokenDetail from '$lib/component/ui/TokenDetail.svelte';
   import SalesTable from '$lib/component/ui/SalesTable.svelte';
@@ -343,7 +344,7 @@
           </div>
         {:else if filteredTokens.length > 0}
           <div class="grid gap-3 {isMobile ? (mobileGridColumns === 1 ? 'grid-cols-1' : 'grid-cols-2') : ''} sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {#each filteredTokens.slice(0, displayCount) as token, i (`${token.tokenId}:${i}`)}
+            {#each withEachKeys(filteredTokens.slice(0, displayCount), (t) => t.tokenId) as { item: token, key } (key)}
               <div class="w-full">
                 <TokenDetail {collection} token={token} format="small" />
               </div>

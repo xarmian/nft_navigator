@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
     import type { PageData } from './$types';
     import { filters, collectionSort as sort } from '../../../stores/collection';
     import type { Collection } from '$lib/data/types';
@@ -313,7 +314,7 @@
         <!-- Collections Grid -->
         <div class="flex flex-wrap gap-4 justify-center">
             {#if isMounted}
-                {#each filterCollections.slice(0, displayCount) as collection, i (`${collection.contractId}:${i}`)}
+                {#each withEachKeys(filterCollections.slice(0, displayCount), (c) => c.contractId) as { item: collection, key } (key)}
                     <div in:fade={{ duration: 300, delay: 100 }}>
                         <MultiCollectionView viewType="grid" collections={[collection]} on:click={handleCollectionClick} />
                     </div>
