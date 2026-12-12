@@ -10,7 +10,7 @@
 
 	$: if (dialog) {
         if (showModal) {
-            dialog.showModal();
+            if (!dialog.open) dialog.showModal();
         } else {
             dialog.close();
         }
@@ -21,7 +21,8 @@
 <dialog
     class="modal-container dark:bg-gray-800 dark:text-white"
 	bind:this={dialog}
-	on:close={() => {
+	on:close={(event) => {
+        if (event.currentTarget.open) return;
         showModal = false;
         onClose();
     }}
@@ -81,6 +82,16 @@
     }
     dialog > div {
         padding: 1em;
+    }
+    dialog[open]:not(:modal) {
+        position: fixed;
+        inset: 0;
+        z-index: 49;
+        margin: auto;
+        height: fit-content;
+        max-width: calc(100% - 2em - 6px);
+        max-height: calc(100% - 2em - 6px);
+        animation: none;
     }
     dialog[open] {
         animation: zoom 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);

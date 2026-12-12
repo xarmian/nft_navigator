@@ -15,7 +15,7 @@
 
     let dialog: HTMLDialogElement;
     let contentArea: HTMLElement;
-    let scrollY: number;
+    let scrollY: number | undefined;
     
     // Detect scroll direction and limits
     let lastScrollTop = 0;
@@ -47,6 +47,7 @@
 
     function handleKeydown(event: KeyboardEvent) {
         if (event.key === 'Escape') {
+            if (!dialog.matches(':modal') && !dialog.contains(event.target as Node)) return;
             closeModal();
         }
     }
@@ -71,18 +72,19 @@
 
     // Unlock body scroll when modal is closed
     function unlockBodyScroll() {
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && scrollY !== undefined) {
             document.body.style.position = '';
             document.body.style.width = '';
             document.body.style.top = '';
             document.body.style.overflow = '';
             window.scrollTo(0, scrollY);
+            scrollY = undefined;
         }
     }
 
     // Watch showModal changes and open/close dialog
     $: if (dialog) {
-        if (showModal) {
+        if (showModal && !dialog.open) {
             dialog.showModal();
             lockBodyScroll();
             
@@ -98,7 +100,7 @@
                     contentArea.addEventListener('scroll', handleScroll, { passive: true });
                 }
             });
-        } else {
+        } else if (!showModal) {
             dialog.close();
             unlockBodyScroll();
             
@@ -130,7 +132,10 @@
     bind:this={dialog}
     class="token-detail-dialog"
     on:click={handleBackdropClick}
-    on:close={() => { showModal = false; }}
+    on:close={(event) => {
+        if (event.currentTarget.open) return;
+        showModal = false;
+    }}
 >
     <div class="dialog-container">
         <!-- Modal Content -->
@@ -188,7 +193,14 @@
         overflow: hidden;
     }
 
+    dialog[open]:not(:modal) {
+        position: fixed;
+        inset: 0;
+        z-index: 49;
+    }
+
     /* Backdrop styling */
+    dialog[open]:not(:modal),
     dialog::backdrop {
         background-color: rgba(0, 0, 0, 0.8);
         backdrop-filter: blur(4px);

@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
-    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, sameTokenKey, arcpayBuyNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, tokenAfterSend } from '$lib/utils/txFlow';
+    import { hasArcpayResult, pollUntil, sharedTxGate, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
@@ -44,6 +44,7 @@
     let isTokenApproved = false;
     let showSendTokenModal = false;
     let showBuyTokenModal = false;
+    let purchase: { token: Token; listing: Listing } | null = null;
     let showListTokenModal = false;
     let showImageModal = false;
     let sendTokenModalType = 'send';
@@ -178,7 +179,11 @@
                 isTokenApproved = token.approved === $selectedWallet.address ? true : false;
             }
 
-            getEnvoiNames([token.approved]).then((names) => approvedSpender = names[0]?.name ?? token.approved.slice(0, 8) + '...' + token.approved.slice(-8));
+            const lookupToken = token;
+            approvedSpender = token.approved.slice(0, 8) + '...' + token.approved.slice(-8);
+            getEnvoiNames([lookupToken.approved]).then((names) => {
+                if (token === lookupToken && names[0]?.name) approvedSpender = names[0].name;
+            });
 
             if (token.metadata?.royalties) {
                 const decodedRoyalties = atob(token.metadata?.royalties);
@@ -264,15 +269,17 @@
             arcpayNotice = null;
             waitingForConfirmationModal = false;
 
+            const submittedToken = token;
+            const listingId = listing.transactionId;
             try {
-                const submittedResult = await cancelListingArcpay(listing.transactionId);
+                const submittedResult = await cancelListingArcpay(listingId);
                 if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
                 if (!hasArcpayResult(submittedResult)) {
-                    arcpayNotice = 'No transaction was submitted.';
+                    arcpayNotice = arcpayTokenNotice(token, submittedToken, 'No transaction was submitted.', reformatTokenName);
                     return;
                 }
                 waitingForConfirmationModal = true;
-                const { contractId, tokenId } = token;
+                const { contractId, tokenId } = submittedToken;
                 const result = await pollUntil({
                     attempts: 12,
                     delayMs: 2000,
@@ -281,16 +288,17 @@
                     isDone: (t) => !!t && t.approved === zeroAddress,
                 });
                 if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-                if (result.value) token = result.value;
-                if (result.done && result.value) {
-                    // Clear listing after successful cancellation
-                    listing = null;
-                } else {
-                    arcpayNotice = 'The change has not been confirmed yet. It may still complete.';
+                if (result.value && sameTokenKey(token, result.value)) {
+                    token = result.value;
+                    if (result.done) listing = null;
+                }
+                if (!result.done) {
+                    arcpayNotice = arcpayTokenNotice(token, submittedToken, 'The change has not been confirmed yet. It may still complete.', reformatTokenName);
                 }
             } catch(err: any) {
                 if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-                arcpayNotice = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
+                const message = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
+                arcpayNotice = arcpayTokenNotice(token, submittedToken, message, reformatTokenName);
             } finally {
                 arcpayGate.end(ticket);
                 if (myRun === arcpayRun) waitingForConfirmationModal = false;
@@ -307,7 +315,19 @@
     }
 
     function buyToken() {
-        showBuyTokenModal = true;        
+        const selected = nautilusPurchase(token, listing);
+        if (!selected) return;
+        if (selected === listingMismatchNotice) {
+            arcpayNotice = selected;
+            return;
+        }
+        purchase = selected;
+        showBuyTokenModal = true;
+    }
+
+    function closePurchase() {
+        purchase = null;
+        showBuyTokenModal = false;
     }
 
     function listToken() {
@@ -322,13 +342,13 @@
         arcpayNotice = null;
         waitingForConfirmationModal = false;
 
+        const submittedToken = token;
         try {
-            const submittedToken = token;
             const { contractId, tokenId, approved: initialApproved } = submittedToken;
             const listingId = await listTokenArcpay(submittedToken);
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
             if (!hasArcpayResult(listingId)) {
-                arcpayNotice = 'No transaction was submitted.';
+                arcpayNotice = arcpayTokenNotice(token, submittedToken, 'No transaction was submitted.', reformatTokenName);
                 return;
             }
             waitingForConfirmationModal = true;
@@ -354,15 +374,15 @@
             });
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
             const refreshedToken = tokenAfterArcpayPoll(submittedToken.owner, approvedToken, result.value?.current);
-            if (refreshedToken) token = refreshedToken;
+            if (refreshedToken && sameTokenKey(token, refreshedToken)) token = refreshedToken;
             if (result.done && result.value) {
                 try {
                     const arcpayListing = result.value.live;
                     if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-                    if (arcpayListing) {
+                    if (arcpayListing && sameTokenKey(token, submittedToken)) {
                         const processedListing = await processArcpayListing(arcpayListing);
                         if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-                        if (processedListing) {
+                        if (processedListing && sameTokenKey(token, submittedToken)) {
                             listing = processedListing.listing;
                             currency = processedListing.currency;
                         }
@@ -372,11 +392,12 @@
                 }
             } else {
                 invalidateListingsCache();
-                if (!approvedToken) arcpayNotice = 'The change has not been confirmed yet. It may still complete.';
+                if (!approvedToken) arcpayNotice = arcpayTokenNotice(token, submittedToken, 'The change has not been confirmed yet. It may still complete.', reformatTokenName);
             }
         } catch(err: any) {
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-            arcpayNotice = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
+            const message = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
+            arcpayNotice = arcpayTokenNotice(token, submittedToken, message, reformatTokenName);
         } finally {
             arcpayGate.end(ticket);
             if (myRun === arcpayRun) waitingForConfirmationModal = false;
@@ -409,7 +430,7 @@
                 onSubmitted: () => { waitingForConfirmationModal = true; },
                 shouldStop: () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket),
             });
-            if ('notice' in result) arcpayNotice = arcpayBuyNotice(token, purchasedToken, result.notice, reformatTokenName);
+            if ('notice' in result) arcpayNotice = arcpayTokenNotice(token, purchasedToken, result.notice, reformatTokenName);
             if ('token' in result && result.token && sameTokenKey(token, result.token)) {
                 token = result.token;
                 if (result.status === 'confirmed') listing = null;
@@ -418,7 +439,7 @@
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return false;
             const message = (err as { message?: unknown } | null)?.message;
             const notice = typeof message === 'string' ? message : 'The wallet service returned an error.';
-            arcpayNotice = arcpayBuyNotice(token, purchasedToken, notice, reformatTokenName);
+            arcpayNotice = arcpayTokenNotice(token, purchasedToken, notice, reformatTokenName);
         } finally {
             arcpayGate.end(ticket);
             if (myRun === arcpayRun) waitingForConfirmationModal = false;
@@ -499,10 +520,13 @@
         activeTab = tab;
     }
 
-    async function getMintDate() {
-        if (token?.mintRound) {
+    async function getMintDate(lookupToken: Token) {
+        mintDate = null;
+        mintDateTime = null;
+        if (lookupToken?.mintRound) {
             try {
-                const roundInfo = await algodIndexer.lookupBlock(token.mintRound).do();
+                const roundInfo = await algodIndexer.lookupBlock(lookupToken.mintRound).do();
+                if (token !== lookupToken) return;
                 const timestamp = roundInfo.timestamp;
                 const date = new Date(timestamp * 1000);
                 mintDate = date.toLocaleDateString('en-US', { 
@@ -521,18 +545,11 @@
                 });
             } catch (err) {
                 console.error('Error fetching mint date:', err);
-                mintDate = null;
-                mintDateTime = null;
             }
         }
     }
 
-    // Call getMintDate when token changes
-    $: {
-        if (token?.mintRound) {
-            getMintDate();
-        }
-    }
+    $: getMintDate(token);
 
     function handleImageClick() {
         if (isTouchDevice) {
@@ -915,8 +932,8 @@
 {#if showSendTokenModal}
     <SendTokenModal bind:showModal={showSendTokenModal} bind:type={sendTokenModalType} bind:token={token} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
 {/if}
-{#if showBuyTokenModal && listing}
-    <BuyTokenModal bind:showModal={showBuyTokenModal} token={token} listing={listing} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
+{#if purchase}
+    <BuyTokenModal bind:showModal={showBuyTokenModal} token={purchase.token} listing={purchase.listing} onAfterSend={onAfterSend} onClose={closePurchase} fromAddr={$selectedWallet?.address??''} />
 {/if}
 {#if showListTokenModal}
     <ListTokenModal bind:showModal={showListTokenModal} bind:token={token} listing={listing} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />

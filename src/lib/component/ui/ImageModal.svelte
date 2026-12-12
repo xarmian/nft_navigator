@@ -10,7 +10,7 @@
 
     $: if (dialog && imageContainer) {
         if (showModal) {
-            dialog.showModal();
+            if (!dialog.open) dialog.showModal();
         } else {
             dialog.close();
         }
@@ -75,6 +75,11 @@
         backdrop-filter: blur(4px);
     }
 
+    dialog[open]:not(:modal) {
+        position: fixed;
+        inset: 0;
+        z-index: 49;
+    }
     dialog[open] {
         animation: zoom 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
