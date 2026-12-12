@@ -11,12 +11,20 @@ test('classifyTokenLookup: ok without a tokens array is failed', () => assert.eq
 test('classifyTokenLookup: not ok is failed', () => assert.equal(classifyTokenLookup(false, { tokens: [{ tokenId: '42' }] }, '42'), 'failed'));
 test('classifyTokenLookup: null body is failed', () => assert.equal(classifyTokenLookup(true, null, '42'), 'failed'));
 
-test('isWholeCollectionQuery: a collection can be ranked and cached', () => assert.equal(isWholeCollectionQuery({ contractId: 42 }), true));
+test('isWholeCollectionQuery: only a collection without a limit can be ranked and cached', () => {
+	assert.equal(isWholeCollectionQuery({ contractId: 42 }), true);
+	assert.equal(isWholeCollectionQuery({ contractId: 42, limit: undefined }), true);
+	assert.equal(isWholeCollectionQuery({ contractId: 42, limit: 10 }), false);
+	assert.equal(isWholeCollectionQuery({ contractId: 42, limit: 0 }), false);
+});
 test('isWholeCollectionQuery: a forced refresh can update the cache', () => assert.equal(isWholeCollectionQuery({ contractId: 42, invalidate: true }), true));
 test('isWholeCollectionQuery: one owner cannot update the cache', () => assert.equal(isWholeCollectionQuery({ contractId: 42, owner: 'wallet' }), false));
 test('isWholeCollectionQuery: one token cannot update the cache', () => assert.equal(isWholeCollectionQuery({ contractId: 42, tokenId: '7' }), false));
 
-test('canUseCollectionCache: a whole collection can come from the cache', () => assert.equal(canUseCollectionCache({ contractId: 42 }), true));
+test('canUseCollectionCache: only a collection without a limit can come from the cache', () => {
+	assert.equal(canUseCollectionCache({ contractId: 42 }), true);
+	assert.equal(canUseCollectionCache({ contractId: 42, limit: 10 }), false);
+});
 test('canUseCollectionCache: one owner in a collection cannot', () => assert.equal(canUseCollectionCache({ contractId: 42, owner: 'wallet' }), false));
 test('canUseCollectionCache: one token cannot', () => assert.equal(canUseCollectionCache({ contractId: 42, tokenId: '7' }), false));
 test('canUseCollectionCache: a forced refresh cannot', () => assert.equal(canUseCollectionCache({ contractId: 42, invalidate: true }), false));
