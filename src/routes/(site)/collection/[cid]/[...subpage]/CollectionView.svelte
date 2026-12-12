@@ -30,7 +30,14 @@
     
     $: tokens = data.tokens as Token[];
     $: collection = data.collection as Collection;
-    $: listings = data.listings as Listing[];
+    let listings: Listing[] = data.listings;
+    let listingsNextToken = data.listingsNextToken;
+    let listingsExpanded = false;
+    // The route refreshes page one on navigation. Keep appended listings and their cursor together.
+    $: if (!listingsExpanded) {
+        listings = data.listings;
+        listingsNextToken = data.listingsNextToken;
+    }
     let filteredTokens = [] as Token[];
     // The full ranked collection; only loadAllTokensForRanking writes it, so searches,
     // clears and Load more on other tabs (which replace the shared token cache) cannot shrink it
@@ -68,7 +75,7 @@
     // Tab data loading management
     const tabDataLoaded = {
         tokens: true, // Loaded on initial page load
-        forsale: false,
+        forsale: true,
         mine: false,
         burned: false,
         // Ranking is not tracked here: see rankingLoadedFor
@@ -145,7 +152,6 @@
 
     // Variables for pagination
     let tokensNextToken: string | null = data.initialNextToken;
-    let listingsNextToken: string | null = data.listingsNextToken;
     $: nextToken = currentView === 'forsale' ? listingsNextToken : tokensNextToken;
 
     // Initialize the token cache when tokens change - but only once
@@ -299,13 +305,6 @@
                     rank: null
                 } as Token;
             }).filter(t => t !== null) as Token[];
-            
-            // Load forsale data if not already loaded
-            if (!tabDataLoaded.forsale && !loading) {
-                tabDataLoaded.forsale = true;
-                loadForSaleData();
-            }
-        
         } else if (currentView === 'ranking' && rankingLoaded) {
             // Ranking renders the full collection it loaded, filtered locally
             tokensToDisplay = rankingViewTokens({
@@ -411,6 +410,7 @@
         // For other tabs, use normal pagination (not while a new search is replacing the list)
         if (nextToken && !loading && !searchLoading) {
             await loadMoreTokens();
+            if (destroyed) return;
         }
         
         // Then increase the display count
@@ -501,34 +501,6 @@
         return metadataProperties;
     }
 
-    // Dedicated function to load For Sale listings
-    async function loadForSaleData() {
-        if (loading || !contractId) return;
-        
-        loading = true;
-        try {
-            const response = await getListingsWithPagination({
-                collectionId: contractId.toString(),
-                active: true,
-                includes: 'token,collection',
-                fetch,
-                limit: 50,
-                nextToken: listingsNextToken || undefined
-            });
-            
-            if (response.listings.length > 0) {
-                listings = response.listings;
-                listingsNextToken = response.nextToken;
-                forSaleCount = response.totalCount;
-                views = views.map(v => v.id === 'forsale' ? {...v, count: forSaleCount } : v);
-            }
-        } catch (error) {
-            console.error('Error loading for sale listings:', error);
-        } finally {
-            loading = false;
-        }
-    }
-
     // Dedicated function to load burned tokens
     async function loadBurnedTokens() {
         if (loading || !contractId) return;
@@ -617,7 +589,8 @@
                     limit: 50,
                     nextToken: listingsNextToken || undefined
                 });
-                
+                if (destroyed) return;
+                listingsExpanded = true;
                 if (response.listings.length > 0) {
                     // Add the new listings to our local listings array
                     const newListings = response.listings.filter(l => 
@@ -709,16 +682,9 @@
         isMobile = window.innerWidth < 768;
     }
 
-    // Fetch initial listings only once when the component mounts
-    onMount(async () => {
+    onMount(() => {
         if (!contractId) return;
-        
-        // We'll load the initial data here
-        if (currentView === 'forsale' && !tabDataLoaded.forsale) {
-            tabDataLoaded.forsale = true;
-            loadForSaleData();
-        }
-        
+
         if (currentView === 'mine' && wallet?.address && !tabDataLoaded.mine) {
             fetchMineTokens();
         }
