@@ -91,3 +91,18 @@ export function appendTokenPage<T extends { tokenId: string }>(
 export function keepLoadedListings(expanded: boolean, shownTab: string, nextTab: string): boolean {
 	return expanded && shownTab !== nextTab;
 }
+
+export function refreshTokenPages<T>(
+	previousTab: string | undefined,
+	nextTab: string,
+	pages: ReturnType<typeof tokenPages<T>>,
+	pageKeys: Partial<Record<PagedTab, string>>,
+	first: TokenPage<T>
+): { refreshed: boolean; pages: typeof pages; pageKeys: typeof pageKeys } {
+	if (previousTab !== nextTab) return { refreshed: false, pages, pageKeys };
+	return {
+		refreshed: true,
+		pages: { ...tokenPages(first), ranking: pages.ranking },
+		pageKeys: {}
+	};
+}
