@@ -10,6 +10,7 @@ const {
 	tokenAfterArcpayPoll,
 	findConfirmedListing,
 	classifyListing,
+	reloadThenReport,
 	tokenForConfirmedListing,
 	isArcpayListingLive
 } = confirmation;
@@ -209,6 +210,68 @@ test('an exact listing corrects even an unexpected approval', () => {
 		approved: 'market',
 		marketData: null
 	});
+});
+
+test('reports the confirmed token only after the reload finishes', async (t) => {
+	let resolve!: () => void;
+	const pending = new Promise<void>((done) => {
+		resolve = done;
+	});
+	const reload = t.mock.fn(() => pending);
+	const report = t.mock.fn();
+
+	const finished = reloadThenReport(reload, token, report);
+	await Promise.resolve();
+	assert.equal(report.mock.callCount(), 0);
+	resolve();
+	await finished;
+
+	assert.equal(reload.mock.callCount(), 1);
+	assert.equal(report.mock.callCount(), 1);
+	assert.equal(report.mock.calls[0].arguments[0], token);
+});
+
+for (const failure of ['rejects', 'throws synchronously']) {
+	test(`reports the confirmed token even when the reload ${failure}`, async (t) => {
+		const warn = t.mock.method(console, 'warn', () => {});
+		const reload = t.mock.fn(() => {
+			const error = new Error('Reload failed');
+			if (failure === 'rejects') return Promise.reject(error);
+			throw error;
+		});
+		const report = t.mock.fn();
+
+		await reloadThenReport(reload, token, report);
+
+		assert.equal(reload.mock.callCount(), 1);
+		assert.equal(warn.mock.callCount(), 1);
+		assert.equal(report.mock.callCount(), 1);
+		assert.equal(report.mock.calls[0].arguments[0], token);
+	});
+}
+
+test('reloads without reporting when there is no confirmed token', async (t) => {
+	const reload = t.mock.fn(() => Promise.resolve());
+	const report = t.mock.fn();
+
+	await reloadThenReport(reload, undefined, report);
+
+	assert.equal(reload.mock.callCount(), 1);
+	assert.equal(report.mock.callCount(), 0);
+});
+
+test('resolves with a warning when reporting the confirmed token throws', async (t) => {
+	const warn = t.mock.method(console, 'warn', () => {});
+	const reload = t.mock.fn(() => Promise.resolve());
+	const report = t.mock.fn(() => {
+		throw new Error('Report failed');
+	});
+
+	await reloadThenReport(reload, token, report);
+
+	assert.equal(reload.mock.callCount(), 1);
+	assert.equal(report.mock.callCount(), 1);
+	assert.equal(warn.mock.callCount(), 1);
 });
 
 const arcpay = { asset_id: '15/7', id: 'listing-1', status: 'active' };

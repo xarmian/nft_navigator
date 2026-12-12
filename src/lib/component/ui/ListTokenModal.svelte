@@ -2,7 +2,7 @@
 	import type { Currency, Listing, Token } from '$lib/data/types';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
     import { exactTokenId } from '$lib/utils/tokenId';
-    import { classifyListing, confirmsListing, findConfirmedListing, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
+    import { classifyListing, confirmsListing, findConfirmedListing, reloadThenReport, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
     import { planListing } from '$lib/utils/openListings';
     import { buildMarketplaceDeletes, decodeTransactions, openListingIds, prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import { getListings } from '$lib/utils/mimir';
@@ -319,12 +319,13 @@
 
             if (doDelete) {
                 sendingView = SendingView.Deleted;
+                invalidateAll();
             }
             else {
                 sendingView = SendingView.Listed;
+                const confirmedToken = latestToken;
+                void reloadThenReport(invalidateAll, confirmedToken, onAfterSend);
             }
-
-            invalidateAll();
         }
         catch(err: any) {
             if (myRun !== run || !gate.isCurrent(ticket)) return;
@@ -492,7 +493,7 @@
                     <div class="text-xl font-bold">Token Listing Complete</div>
                     <div class="mt-2 text-gray-400 flex flex-col justify-center">
                         <div class="font-bold">Transaction ID</div>
-                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline text-blue-500 hover:text-blue-600">{transactionId}</a>
+                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline break-all text-blue-500 hover:text-blue-600">{transactionId}</a>
                     </div>
                     <div class="mt-2 text-gray-400 flex flex-col">
                         <div class="relative">
@@ -527,7 +528,7 @@
                     </div>
                     <div class="mt-2 text-gray-400 flex flex-col">
                         <div class="font-bold">Transaction ID</div>
-                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline text-blue-500 hover:text-blue-600">{transactionId}</a>
+                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline break-all text-blue-500 hover:text-blue-600">{transactionId}</a>
                     </div>
                     <div class="flex flex-row items-center mt-4 space-x-4">
                         <button on:click={close} class="w-64 h-10 bg-blue-500 text-white rounded-md">Close</button>
@@ -539,7 +540,7 @@
                     <div class="mt-2 text-gray-400">The transaction was signed and sent, but the listing change has not been confirmed yet. It may still complete. Check the transaction before trying again.</div>
                     <div class="mt-2 text-gray-400 flex flex-col">
                         <div class="font-bold">Transaction ID</div>
-                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline text-blue-500 hover:text-blue-600">{transactionId}</a>
+                        <a href={"https://explorer.voi.network/explorer/transaction/" + transactionId} target="_blank" class="text-xs underline break-all text-blue-500 hover:text-blue-600">{transactionId}</a>
                     </div>
                     <div class="flex flex-col items-center mt-4">
                         <button on:click={close} class="w-64 h-10 bg-blue-500 text-white rounded-md">Close</button>
