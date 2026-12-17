@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { selectedWallet, verifyToken } from "avm-wallet-svelte";
+    import { selectedWallet, verifyToken, type WalletRef } from "$lib/wallet";
     import Message from '../../../routes/(site)/lounge/[...cid]/Message.svelte';
     import CreatePost from '../../../routes/(site)/lounge/[...cid]/CreatePost.svelte';
     import { inview } from 'svelte-inview';
@@ -19,7 +19,7 @@
     let isLoading = false;
     let selectedView: 'All' | 'Public' | 'Private' = 'All';
     let hasValidToken = false;
-    let wallet: any = null;
+    let wallet: WalletRef | null = null;
     let nfds: any[] = [];
     let ownsToken = false;
     let collectionName = '';

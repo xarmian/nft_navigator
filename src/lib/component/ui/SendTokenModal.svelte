@@ -8,7 +8,7 @@
     import WalletSearch from '../WalletSearch.svelte';
     import { arc72 as Contract } from 'ulujs';
     import { algodClient, algodIndexer } from '$lib/utils/algod';
-    import { selectedWallet, signAndSendTransactions } from 'avm-wallet-svelte';
+    import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance } from '$lib/utils/currency';
 	import { zeroAddress } from '$lib/data/constants';
@@ -182,6 +182,12 @@
     }
 
     async function sendToken(skipReset: boolean = false, retryCurrentToken: boolean = false) {
+        const signer = signerOf($selectedWallet);
+        if (!signer) {
+            sendingError = 'Connect a wallet that can sign transactions.';
+            sendingView = SendingView.Error;
+            return;
+        }
         const ticket = gate.tryStart();
         if (ticket === null) {
             if (type == 'revoke') {
@@ -209,7 +215,7 @@
                 skippedRanges = [];
                 landedCount = 0;
             }
-            const opts = { acc: { addr: fromAddr, sk: new Uint8Array(0) }, formatBytes: false, simulate: true };
+            const opts = { acc: { addr: signer.address, sk: new Uint8Array(0) }, formatBytes: false, simulate: true };
             sendingView = SendingView.Sending;
             const initialValues = tokens.map(t => type == 'send' ? t.owner : t.approved);
             const targets = tokens.map(t => isIndividualMode ? individualAddresses[`${t.contractId}-${t.tokenId}`] : transferTo);
@@ -220,7 +226,7 @@
                 sendGroup: async (groupStart, groupEnd) => {
                     const currentGroupTokens = tokens.slice(groupStart, groupEnd);
                     const cancel = type === 'revoke' && tokens.length === 1
-                        ? await prepareMarketplaceCancel(currentGroupTokens[0], fromAddr)
+                        ? await prepareMarketplaceCancel(currentGroupTokens[0], signer.address)
                         : null;
                     if (!live()) return false;
                     // The simulated cancel group already includes its fees, boxes and group ID.
@@ -274,11 +280,11 @@
                     const newTransactions = currentGroupTokens.map((tk, index) => ({ tokenId: String(tk.tokenId), contractId: tk.contractId, txId: cancel?.approvalTxId ?? currentTxIds[index] }));
                     if (!live()) return false;
                     walletOpen = true;
-                    const status = await signAndSendTransactions([groupTransactions]);
+                    const outcome = await signAndSendGroup(groupTransactions, signer);
                     walletOpen = false;
-                    if (!live()) { if (status !== true) stoppedWaiting = false; return false; }
-                    if (status !== true) {
-                        if (live()) { sendingError = 'Transaction failed'; sendingView = SendingView.Error; }
+                    if (!live()) { if (!outcome.submitted) stoppedWaiting = false; return false; }
+                    if (!outcome.submitted) {
+                        if (live()) { sendingError = 'The node rejected the transaction.'; sendingView = SendingView.Error; }
                         return false;
                     }
                     if (!live()) return false;

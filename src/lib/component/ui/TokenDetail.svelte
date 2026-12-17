@@ -6,7 +6,7 @@
     import { clampMenuShift } from '$lib/utils/menuPlacement';
     import { portal } from '$lib/utils/portal';
     import { zeroAddress } from '$lib/data/constants';
-    import { selectedWallet } from 'avm-wallet-svelte';
+    import { selectedWallet } from '$lib/wallet';
 	import SendTokenModal from './SendTokenModal.svelte';
 	import { goto } from '$app/navigation';
 	import { getCurrency } from '$lib/utils/currency';

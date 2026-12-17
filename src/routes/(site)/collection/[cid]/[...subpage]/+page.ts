@@ -5,7 +5,7 @@ import { getCurrency } from '$lib/utils/currency';
 import { userPreferences, recentSearch } from '../../../../../stores/collection';
 import { get } from 'svelte/store';
 import { resolveEnvoiToken } from '$lib/utils/envoi';
-import { selectedWallet } from 'avm-wallet-svelte';
+import { getSelectedWallet } from '$lib/wallet';
 import { getImageUrl } from '$lib/utils/functions';
 
 // Interface for collection metadata with trait counts
@@ -110,9 +110,9 @@ export const load = (async ({ params, fetch, depends }) => {
 		];
 		
 		// Only fetch user token count if logged in
-		if (get(selectedWallet)?.address) {
+		if (getSelectedWallet()?.address) {
 			countPromises.push(
-				fetch(`${mimirBaseURL}/tokens?contractId=${contractId}&owner=${get(selectedWallet)?.address}&limit=1`)
+				fetch(`${mimirBaseURL}/tokens?contractId=${contractId}&owner=${getSelectedWallet()?.address}&limit=1`)
 					.then(res => res.json())
 					.catch(err => {
 						console.error('Error fetching user token count:', err);
@@ -128,7 +128,7 @@ export const load = (async ({ params, fetch, depends }) => {
 		burnedTokenCount = countResults[0]['total-count'] || 0;
 		
 		// Set user token count if available
-		if (countResults.length > 1 && get(selectedWallet)?.address) {
+		if (countResults.length > 1 && getSelectedWallet()?.address) {
 			userTokenCount = countResults[1]['total-count'] || 0;
 		}
 		

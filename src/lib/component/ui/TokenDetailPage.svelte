@@ -4,7 +4,7 @@
     import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
-    import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
+    import { selectedWallet } from '$lib/wallet';
     import { requestWalletPicker } from '../../../stores/walletPicker';
 	import SendTokenModal from './SendTokenModal.svelte';
 	import { getCurrency } from '$lib/utils/currency';
@@ -746,7 +746,7 @@
                                             <span>Connect wallet to buy</span>
                                         </button>
                                     </div>
-                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner && $selectedWallet.app === WalletOptions.WATCH}
+                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner && $selectedWallet.isWatch}
                                     <div class="flex flex-col gap-2">
                                         <div class="text-gray-700 dark:text-gray-200">This is a watch-only address. Connect a wallet that can sign to buy.</div>
                                         <button type="button" on:click|stopPropagation={onRequestWallet}

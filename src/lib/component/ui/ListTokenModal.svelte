@@ -6,12 +6,12 @@
     import { planListing } from '$lib/utils/openListings';
     import { buildMarketplaceDeletes, decodeTransactions, openListingIds, prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import { getListings } from '$lib/utils/mimir';
-    import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
+    import { pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { arc72, mp } from 'ulujs';
     import { algodClient, algodIndexer } from '$lib/utils/algod';
-    import { selectedWallet, signAndSendTransactions } from 'avm-wallet-svelte';
+    import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance, getCurrency } from '$lib/utils/currency';
 	import { Breadcrumb, BreadcrumbItem } from 'flowbite-svelte';
@@ -126,6 +126,12 @@
     }
 
     async function listToken() {
+        const signer = signerOf($selectedWallet);
+        if (!signer) {
+            sendingError = 'Connect a wallet that can sign transactions.';
+            sendingView = SendingView.Error;
+            return;
+        }
         const abandonKey = 'list:' + token.contractId + '-' + token.tokenId;
         const ticket = gate.tryStart(abandonKey);
         if (ticket === null) return;
@@ -240,11 +246,11 @@
                 replacedListingIds: deletedIds,
             };
             walletOpen = true;
-            const status = await signAndSendTransactions([decodedTxns]);
+            const outcome = await signAndSendGroup(decodedTxns, signer);
             walletOpen = false;
-            if (myRun !== run || !gate.isCurrent(ticket)) { if (!isSubmitted(status)) stoppedWaiting = false; return; }
-            if (!isSubmitted(status)) {
-                sendingError = 'The transaction was not submitted (cancelled or rejected in the wallet).';
+            if (myRun !== run || !gate.isCurrent(ticket)) { if (!outcome.submitted) stoppedWaiting = false; return; }
+            if (!outcome.submitted) {
+                sendingError = 'The node rejected the transaction.';
                 sendingView = SendingView.Error;
                 return;
             }

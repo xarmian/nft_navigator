@@ -2,7 +2,7 @@
 	import { SvelteToast } from '@zerodevx/svelte-toast';
 	import { DarkMode } from 'flowbite-svelte';
 	import Icon from '$lib/assets/android-chrome-192x192.png';
-	import { Web3Wallet, selectedWallet, showWalletList } from 'avm-wallet-svelte';
+	import { Web3Wallet, selectedWallet, openWalletPicker } from '$lib/wallet';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import CollectionSearch from '$lib/component/ui/Search.svelte';
 	import { page } from '$app/stores';
@@ -17,6 +17,14 @@
 	import { fetchProjects } from '$lib/utils/projects';
 	import type { IProject } from '$lib/utils/projects';
 	import { walletPickerRequest } from '../../stores/walletPicker';
+
+	const wcConfig = {
+		projectId: PUBLIC_WALLET_CONNECT_PROJECT_ID,
+		name: 'NFT Navigator',
+		description: 'NFT Navigator',
+		url: 'https://nftnavigator.xyz',
+		icons: ['https://nftnavigator.xyz/android-chrome-192x192.png']
+	};
 
 	let projects: IProject[] = [];
 
@@ -66,7 +74,7 @@
 		}
 		window.scrollTo({ top: 0, behavior: 'smooth' });
 		await tick();
-		showWalletList.set(true);
+		openWalletPicker();
 	});
 
 	// The menu panel ignores clicks inside it, so close it after navigating.
@@ -157,19 +165,16 @@
 					<CollectionSearch expandDirection="left" />
 				</div>
 				<div class="hidden lg:block">
-					<Web3Wallet availableWallets={['Kibisis','LuteWallet','Biatec Wallet','VoiWallet','WalletConnect']}
-					 showAuthButtons={true} 
-					 algodClient={algodClient} 
-					 indexerClient={algodIndexer} 
-					 allowWatchAccounts={true} 
-					 wcProject={{
-						projectId: PUBLIC_WALLET_CONNECT_PROJECT_ID,
-						projectName: 'NFT Navigator',
-						projectDescription: 'NFT Navigator',
-						projectUrl: 'https://nftnavigator.xyz',
-						projectIcons: ['https://nftnavigator.xyz/android-chrome-192x192.png'],
-					 }}
-					 walletListClass="bg-gray-100 dark:bg-gray-700 dark:text-gray-200"/>
+					<Web3Wallet
+						id="header"
+						enabledWallets={['kibisis', 'lute', 'biatec', 'voiwallet', 'walletconnect']}
+						showSignInButton={true}
+						{algodClient}
+						indexerClient={algodIndexer}
+						allowWatchAccounts={true}
+						connectLabel="Connect Wallet"
+						{wcConfig}
+					/>
 				</div>
 				<DarkMode />
 				<button on:click|stopPropagation={() => {showMenu = !showMenu; showBanner = false;}} aria-label="Menu" class="lg:hidden">
@@ -191,19 +196,16 @@
 					<CollectionSearch expandDirection="right" isExpanded={true} />
 				</div>
 				<div class="mt-4 flex justify-center">
-					<Web3Wallet availableWallets={['Kibisis','LuteWallet','Biatec Wallet','VoiWallet','WalletConnect']}
-						showAuthButtons={true} 
-						algodClient={algodClient} 
-						indexerClient={algodIndexer} 
-						allowWatchAccounts={true} 
-						wcProject={{
-							projectId: PUBLIC_WALLET_CONNECT_PROJECT_ID,
-							projectName: 'NFT Navigator',
-							projectDescription: 'NFT Navigator',
-							projectUrl: 'https://nftnavigator.xyz',
-							projectIcons: ['https://nftnavigator.xyz/android-chrome-192x192.png'],
-						}}
-						walletListClass="bg-gray-100 dark:bg-gray-700"/>
+					<Web3Wallet
+						id="menu"
+						enabledWallets={['kibisis', 'lute', 'biatec', 'voiwallet', 'walletconnect']}
+						showSignInButton={true}
+						{algodClient}
+						indexerClient={algodIndexer}
+						allowWatchAccounts={true}
+						connectLabel="Connect Wallet"
+						{wcConfig}
+					/>
 				</div>
 			</div>
 		{/if}

@@ -17,7 +17,7 @@
 	import { toast } from '@zerodevx/svelte-toast';
 	import { onMount, onDestroy } from 'svelte';
     import { SearchOutline } from 'flowbite-svelte-icons';
-	import { connectedWallets, selectedWallet } from 'avm-wallet-svelte';
+	import { connectedWallets, selectedWallet } from '$lib/wallet';
     import { searchEnvoi, type EnvoiSearchResult } from '$lib/utils/envoi';
 
 	let searchText = '';

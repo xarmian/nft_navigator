@@ -6,7 +6,7 @@
     import { onDestroy } from 'svelte';
     import { algodIndexer } from '$lib/utils/algod';
     import { getEnvoiNames, resolveEnvoiToken } from '$lib/utils/envoi';
-    import { selectedWallet } from "avm-wallet-svelte";
+    import { selectedWallet } from "$lib/wallet";
     import { getTokensWithPagination, getListingsWithPagination, getCollection, calculateTokenRanks } from '$lib/utils/mimir';
     import CollectionHeader from './components/CollectionHeader.svelte';
     import CollectionStats from './components/CollectionStats.svelte';

@@ -11,7 +11,7 @@
 	import RulesExplainer from './RulesExplainer.svelte';
 	import GameStats from './GameStats.svelte';
 	import DynamicBanner from './DynamicBanner.svelte';
-	import { selectedWallet } from 'avm-wallet-svelte';
+	import { selectedWallet } from '$lib/wallet';
 
 	const VOI_DECIMALS = 6;
 	const VOI_FACTOR = Math.pow(10, VOI_DECIMALS);
