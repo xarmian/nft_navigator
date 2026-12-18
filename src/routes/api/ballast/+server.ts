@@ -27,7 +27,7 @@ export async function GET({ url }) {
     const lookback_param = (urlParams.has('lookback')) ? urlParams.get('lookback') : null;
     const lookback_blocks = (lookback_param) ? parseInt(lookback_param) : 5;
 
-    const end_block = (await algod.status().do())['last-round'];
+    const end_block = Number((await algod.status().do()).lastRound);
 
     let ballast: Array<string> = [];
 
@@ -44,14 +44,15 @@ export async function GET({ url }) {
 
     // loop over the last five blocks
     for (let i = end_block - lookback_blocks; i <= end_block; i++) {
-        // use algosdk to get a list of wallets that voted on each block
-        const block = await algod.block(i).do();
-        const voted = block["cert"]["vote"];
-
-        // add the addresses that voted on this block to the voted_ballast array
-        voted_ballast = voted_ballast.concat(voted.map((rec: any) => {
-            return algosdk.encodeAddress(rec["snd"]);
-        }));
+        // The SDK exposes the MessagePack certificate as nested maps.
+        const cert = (await algod.block(i).do()).cert?.data;
+        const votes = cert instanceof Map ? cert.get('vote') : undefined;
+        if (!Array.isArray(votes)) error(502, 'Block certificate votes are unavailable.');
+        for (const vote of votes) {
+            const sender = vote instanceof Map ? vote.get('snd') : undefined;
+            if (!(sender instanceof Uint8Array)) error(502, 'Invalid block vote sender.');
+            voted_ballast.push(algosdk.encodeAddress(sender));
+        }
     }
 
     // remove duplicates from the voted_ballast array

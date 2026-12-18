@@ -248,21 +248,22 @@
                         if (!live()) return false;
                         const tokenTxns = resp.txns.map(txnB64 => {
                             const decodedTxn = algosdk.decodeUnsignedTransaction(Buffer.from(txnB64, 'base64'));
-                            if (!decodedTxn.from) throw new Error('Transaction missing required from address');
-                            if (decodedTxn.type === algosdk.TransactionType.appl) {
-                                const formattedBoxes = decodedTxn.boxes?.map(box => ({ appIndex: box.appIndex || decodedTxn.appIndex || 0, name: new Uint8Array(box.name) }));
+                            const sender = decodedTxn.sender.toString();
+                            const app = decodedTxn.applicationCall;
+                            if (app) {
                                 return algosdk.makeApplicationCallTxnFromObject({
-                                    from: algosdk.encodeAddress(decodedTxn.from.publicKey), suggestedParams, appIndex: decodedTxn.appIndex,
-                                    appArgs: decodedTxn.appArgs, boxes: formattedBoxes,
-                                    accounts: decodedTxn.appAccounts?.map(acc => algosdk.encodeAddress(acc.publicKey)),
-                                    foreignApps: decodedTxn.appForeignApps, foreignAssets: decodedTxn.appForeignAssets,
-                                    note: decodedTxn.note, onComplete: decodedTxn.appOnComplete || algosdk.OnApplicationComplete.NoOpOC
+                                    sender, suggestedParams, appIndex: app.appIndex,
+                                    appArgs: [...app.appArgs], boxes: [...app.boxes],
+                                    accounts: [...app.accounts], foreignApps: [...app.foreignApps],
+                                    foreignAssets: [...app.foreignAssets],
+                                    note: decodedTxn.note, onComplete: app.onComplete
                                 });
                             }
+                            const payment = decodedTxn.payment;
+                            if (!payment) throw new Error('Unexpected transaction type');
                             return algosdk.makePaymentTxnWithSuggestedParamsFromObject({
-                                from: algosdk.encodeAddress(decodedTxn.from.publicKey),
-                                to: decodedTxn.to ? algosdk.encodeAddress(decodedTxn.to.publicKey) : algosdk.encodeAddress(decodedTxn.from.publicKey),
-                                amount: decodedTxn.amount || 0, suggestedParams, note: decodedTxn.note
+                                sender, receiver: payment.receiver.toString(),
+                                amount: payment.amount, suggestedParams, note: decodedTxn.note
                             });
                         });
                         groupTransactions.push(...tokenTxns);

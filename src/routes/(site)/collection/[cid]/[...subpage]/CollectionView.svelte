@@ -375,8 +375,7 @@
             try {
                 const roundInfo = await algodIndexer.lookupBlock(collection.mintRound).do();
                 if (destroyed) return;
-                const timestamp = roundInfo.timestamp;
-                const date = new Date(timestamp * 1000);
+                const date = new Date(Number(roundInfo.timestamp) * 1000);
                 mintDate = date.toLocaleDateString('en-US', { 
                     year: 'numeric', 
                     month: 'short', 

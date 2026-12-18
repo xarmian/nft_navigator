@@ -207,7 +207,7 @@
                         const marketToken = marketData.listings[0];
                         if (marketToken && !marketToken.sale) {
                             // check if token owner == marketToken.seller and mpContract id still approved to sell token
-                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId))) {
+                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId)).toString()) {
                                 listing = marketToken;
                             }
                         }

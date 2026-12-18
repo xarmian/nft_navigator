@@ -147,7 +147,7 @@
                         const marketToken = marketData.listings[0];
                         if (marketToken && !marketToken.sale) {
                             // check if token owner == marketToken.seller and mpContract id still approved to sell token
-                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId))) {
+                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId)).toString()) {
                                 listing = marketToken;
                             }
                         }
@@ -530,8 +530,7 @@
             try {
                 const roundInfo = await algodIndexer.lookupBlock(lookupToken.mintRound).do();
                 if (token !== lookupToken) return;
-                const timestamp = roundInfo.timestamp;
-                const date = new Date(timestamp * 1000);
+                const date = new Date(Number(roundInfo.timestamp) * 1000);
                 mintDate = date.toLocaleDateString('en-US', { 
                     year: 'numeric', 
                     month: 'short', 

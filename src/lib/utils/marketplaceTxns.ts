@@ -64,7 +64,7 @@ export function decodeTransactions(txns: string[]) {
 }
 
 export async function prepareMarketplaceCancel(token: Token, seller: string) {
-	if (token.approved !== algosdk.getApplicationAddress(marketplaceId)) return null;
+	if (token.approved !== algosdk.getApplicationAddress(marketplaceId).toString()) return null;
 	const plan = await planCancel({
 		findIds: (signal) => openListingIds(token, seller, signal),
 		buildCancel: (ids) => buildMarketplaceDeletes(token, seller, ids, true),
@@ -73,7 +73,7 @@ export async function prepareMarketplaceCancel(token: Token, seller: string) {
 	if (!plan) return null;
 	try {
 		const txns = decodeTransactions(plan.txns);
-		const approval = txns.find((tx) => tx.appIndex === Number(token.contractId));
+		const approval = txns.find((tx) => tx.applicationCall?.appIndex === BigInt(token.contractId));
 		if (!approval) return null;
 		if (txns.length > 1) {
 			if (!approval.group) return null;

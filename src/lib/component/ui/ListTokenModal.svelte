@@ -239,10 +239,10 @@
 
             transactionId = decodedTxns[decodedTxns.length - 1].txID();
             const initialApproved = submittedToken.approved;
-            const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
+            const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206).toString();
             const submittedListing = clearing || salePriceAU === undefined ? null : {
                 collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
-                price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
+                price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => Number(tx.firstValid))),
                 replacedListingIds: deletedIds,
             };
             walletOpen = true;
