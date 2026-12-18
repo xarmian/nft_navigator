@@ -69,7 +69,7 @@
             // Check if user owns a token in this collection
             if (wallet?.address) {
                 const tokens = await getTokens({ owner: wallet.address, contractId: collectionId });
-                const ownedTokens = tokens.filter(t => t.owner === wallet.address);
+                const ownedTokens = tokens.filter(t => t.owner === wallet?.address);
                 ownsToken = ownedTokens.length > 0;
             } else {
                 ownsToken = false;
