@@ -1,0 +1,28 @@
+diff --git a/node_modules/ulujs/impl/arc72/index.js b/node_modules/ulujs/impl/arc72/index.js
+index 375a71c..ecadea5 100644
+--- a/node_modules/ulujs/impl/arc72/index.js
++++ b/node_modules/ulujs/impl/arc72/index.js
+@@ -168,7 +168,7 @@ const safe_arc72_transferFrom = async (
+     const accInfo = await ci.algodClient
+       .accountInformation(algosdk.getApplicationAddress(ci.getContractId()))
+       .do();
+-    const availableBalance = accInfo.amount - accInfo["min-balance"];
++    const availableBalance = Number(accInfo.amount) - Number(accInfo.minBalance);
+     if (availableBalance < BalanceBoxCost) {
+       ARC72.contractInstance.setPaymentAmount(
+         BalanceBoxCost - availableBalance
+diff --git a/node_modules/ulujs/utils/mp.js b/node_modules/ulujs/utils/mp.js
+index f2969d8..8878763 100644
+--- a/node_modules/ulujs/utils/mp.js
++++ b/node_modules/ulujs/utils/mp.js
+@@ -120,8 +120,8 @@ const ensureAccountBalance = async (algodClient, addr, minAvailableBalance) => {
+   let ensureAccountBalance = false;
+   do {
+     const accInfo = await algodClient.accountInformation(addr).do();
+-    const amount = accInfo.amount;
+-    const minBalance = accInfo["min-balance"];
++    const amount = Number(accInfo.amount);
++    const minBalance = Number(accInfo.minBalance);
+     const availableBalance = amount - minBalance;
+     if (availableBalance < minAvailableBalance) {
+       ensureAccountBalance = true;
