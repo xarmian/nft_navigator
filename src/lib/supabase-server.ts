@@ -557,31 +557,6 @@ export async function updateNomadexLeaderboard() {
     return;
 }
 
-export async function updateNodeLeaderboard() {
-    const url = `https://api.voirewards.com/proposers/index_p2.php`;
-
-    await fetch(url, { cache: 'no-store' });
-    const response = await fetch(url);
-    const data = await response.json();
-
-    // data.data contains an array of objects that look like:
-    // { proposer: string, block_count: number, nodes: [], points: number }
-    // for each object in data.data, update the leaderboard
-    for (const node of data.data) {
-        if (node.points === 0) continue;
-        const { error } = await supabasePrivateClient
-            .rpc('update_leaderboard', {
-                p_wallet: node.proposer,
-                p_project: 'network',
-                p_points: Math.ceil(node.points)
-            })
-  
-        if (error) {
-            console.error('Error:', error)
-        }
-    }
-}
-
 export async function updateNautilusLeaderboard() {
     const url = `https://quest.nautilus.sh/score`;
 
