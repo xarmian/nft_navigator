@@ -4,7 +4,7 @@
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { mp } from 'ulujs';
-    import { algodClient, algodIndexer } from '$lib/utils/algod';
+    import { ulujsAlgodClient, algodIndexer } from '$lib/utils/algod';
     import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance, getCurrency } from '$lib/utils/currency';
@@ -107,15 +107,6 @@
                 tokenId: (purchaseListing.currency === TOKEN_WVOI2 ? 0 : purchaseListing.currency).toString()
             };
 
-            const opts = {
-                paymentTokenId: purchaseListing.currency === 0 ? TOKEN_WVOI2 : purchaseListing.currency, // which token to use for payment with network token as wrapped network
-                wrappedNetworkTokenId: TOKEN_WVOI2, // which token to use for wrapped network token
-                extraTxns: [], // optional extra transactions to include in the atomic transfer such voi swap to payment token if available
-                algodClient,
-                indexerClient: algodIndexer,
-                skipEnsure: false
-            };
-
             const resp = await mp.buy(
                 buyer,  // Address of buyer
                 {
@@ -126,7 +117,14 @@
                     }
                 } as Listing,
                 c, // ARC200IndexerToken
-                opts,
+                {
+                    paymentTokenId: purchaseListing.currency === 0 ? TOKEN_WVOI2 : purchaseListing.currency, // which token to use for payment with network token as wrapped network
+                    wrappedNetworkTokenId: TOKEN_WVOI2, // which token to use for wrapped network token
+                    extraTxns: [], // optional extra transactions to include in the atomic transfer such voi swap to payment token if available
+                    algodClient: ulujsAlgodClient,
+                    indexerClient: algodIndexer,
+                    skipEnsure: false
+                },
             );
             if (myRun !== run || !gate.isCurrent(ticket)) return;
 

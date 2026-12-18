@@ -2,7 +2,7 @@ import algosdk from 'algosdk';
 import { abi, arc72, CONTRACT } from 'ulujs';
 import { NAUTILUS_CONTRACT_ID as marketplaceId, zeroAddress } from '$lib/data/constants';
 import type { Token } from '$lib/data/types';
-import { algodClient, algodIndexer } from './algod';
+import { ulujsAlgodClient, algodIndexer } from './algod';
 import { mimirBaseURL } from './mimir';
 import { findOpenListingIds, planCancel } from './openListings';
 import { exactTokenId } from './tokenId';
@@ -27,7 +27,7 @@ export async function buildMarketplaceDeletes(
 ) {
 	const acc = { addr: seller, sk: new Uint8Array(0) };
 	const builder = (id: number, spec: typeof abi.mp) =>
-		new CONTRACT(id, algodClient, algodIndexer, spec, acc, true, false, true);
+		new CONTRACT(id, ulujsAlgodClient, algodIndexer, spec, acc, true, false, true);
 	const extra = [];
 	if (clearApproval) {
 		const nft = builder(Number(token.contractId), abi.arc72);
@@ -39,7 +39,7 @@ export async function buildMarketplaceDeletes(
 		const removal = await market.a_sale_deleteListing(id);
 		extra.push({ ...removal.obj, fee: 2000 });
 	}
-	const group = new CONTRACT(marketplaceId, algodClient, algodIndexer, abi.custom, acc);
+	const group = new CONTRACT(marketplaceId, ulujsAlgodClient, algodIndexer, abi.custom, acc);
 	group.setFee(1000);
 	group.setEnableGroupResourceSharing(true);
 	group.setExtraTxns(extra);
@@ -49,7 +49,7 @@ export async function buildMarketplaceDeletes(
 function buildApprovalClear(token: Token, seller: string) {
 	const acc = { addr: seller, sk: new Uint8Array(0) };
 	const opts = { acc, formatBytes: false, simulate: true };
-	const nft = new arc72(Number(token.contractId), algodClient, algodIndexer, opts);
+	const nft = new arc72(Number(token.contractId), ulujsAlgodClient, algodIndexer, opts);
 	// ulujs declares a number here but encodes a bigint exactly.
 	return nft.arc72_approve(
 		zeroAddress,

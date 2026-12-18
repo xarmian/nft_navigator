@@ -1,4 +1,5 @@
 import algosdk from 'algosdk';
+import { ulujsAlgod } from './ulujsAlgod';
 //import { PUBLIC_ALGOD_TOKEN, PUBLIC_INDEXER_TOKEN } from '$env/static/public';
 
 // Algorand node settings
@@ -23,4 +24,5 @@ const indexerPort = '443';
 
 // Initialize the Algodv2 client
 export const algodClient = new algosdk.Algodv2(token, server, port);
+export const ulujsAlgodClient = ulujsAlgod(algodClient);
 export const algodIndexer = new algosdk.Indexer(indexerToken, indexerServer, indexerPort);

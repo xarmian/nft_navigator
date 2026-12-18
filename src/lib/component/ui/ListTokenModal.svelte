@@ -10,7 +10,7 @@
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { arc72, mp } from 'ulujs';
-    import { algodClient, algodIndexer } from '$lib/utils/algod';
+    import { ulujsAlgodClient, algodIndexer } from '$lib/utils/algod';
     import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance, getCurrency } from '$lib/utils/currency';
@@ -170,7 +170,7 @@
                         formatBytes: false,
                         simulate: true,
                     };
-                    const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
+                    const ctc = new arc72(contractId, ulujsAlgodClient, algodIndexer, opts);
                     // Keep token IDs as bigint at runtime despite ulujs's number types for approve and list.
                     const resp = await ctc.arc72_approve(zeroAddress, exactTokenId(tokenId) as unknown as number, true, true);
                     if (shouldStop()) return;
@@ -212,7 +212,7 @@
                 const plan = await planListing({
                     ids,
                     buildListing: batch => mp.list(seller, listingToken, price, listingCurrency, {
-                        algodClient,
+                        algodClient: ulujsAlgodClient,
                         indexerClient: algodIndexer,
                         paymentTokenId: 0,
                         wrappedNetworkTokenId: TOKEN_WVOI2,
