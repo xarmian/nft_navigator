@@ -188,6 +188,11 @@
             sendingView = SendingView.Error;
             return;
         }
+        if (fromAddr && fromAddr !== signer.address) {
+            sendingError = 'Select the wallet that owns these tokens.';
+            sendingView = SendingView.Error;
+            return;
+        }
         const ticket = gate.tryStart();
         if (ticket === null) {
             if (type == 'revoke') {
