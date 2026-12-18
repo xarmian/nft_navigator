@@ -7,7 +7,7 @@
     import { prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import WalletSearch from '../WalletSearch.svelte';
     import { arc72 as Contract } from 'ulujs';
-    import { algodClient, algodIndexer, ulujsAlgodClient } from '$lib/utils/algod';
+    import { algodClient, algodIndexer } from '$lib/utils/algod';
     import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance } from '$lib/utils/currency';
@@ -239,7 +239,7 @@
                     for (let i = groupStart; !cancel && i < groupEnd; i++) {
                         const token = tokens[i];
                         const targetAddress = targets[i];
-                        const contract = new Contract(token.contractId, ulujsAlgodClient, algodIndexer, opts);
+                        const contract = new Contract(token.contractId, algodClient, algodIndexer, opts);
                         const tokenId = exactTokenId(token.tokenId);
                         const resp = type == 'send'
                             ? await contract.arc72_transferFrom(token.owner, targetAddress, tokenId, true, true)
