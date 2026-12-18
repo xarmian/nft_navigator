@@ -5,7 +5,7 @@
 	import { onMount } from 'svelte';
 	import { getCurrency } from '$lib/utils/currency';
 	import { getTokens, populateTokenRanking } from '$lib/utils/indexer';
-	import { selectedWallet } from 'avm-wallet-svelte';
+	import { selectedWallet } from '$lib/wallet';
 	import { getTokenImageUrl } from '$lib/utils/functions';
 	import { isLoading } from '../../../stores/loading';
 	import { goto } from '$app/navigation';

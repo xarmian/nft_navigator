@@ -1,7 +1,3 @@
-export function isSubmitted(status: unknown): boolean {
-	return status === true;
-}
-
 export function hasArcpayResult(result: unknown): result is string {
 	return typeof result === 'string' && result.trim().length > 0;
 }

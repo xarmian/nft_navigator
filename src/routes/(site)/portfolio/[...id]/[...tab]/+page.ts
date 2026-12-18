@@ -5,8 +5,7 @@ import type { Token } from '$lib/data/types';
 import { getCollections, getTokens } from '$lib/utils/indexer';
 import type { LayoutServerLoad } from '../../../../$types';
 import { indexerBaseURL } from '$lib/utils/indexer';
-import { selectedWallet } from 'avm-wallet-svelte';
-import { get } from 'svelte/store';
+import { getSelectedWallet } from '$lib/wallet';
 import { redirect } from '@sveltejs/kit';
 
 export const load = (async ({ params, fetch }) => {
@@ -34,7 +33,7 @@ export const load = (async ({ params, fetch }) => {
 
 	// If no wallet ID, use selected wallet
 	if (!walletId) {
-		walletId = get(selectedWallet)?.address;
+		walletId = getSelectedWallet()?.address;
 	}
 
 	// If we still don't have a wallet ID, we can't proceed

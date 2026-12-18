@@ -6,7 +6,7 @@
     import TokenDetail from '$lib/component/ui/TokenDetail.svelte';
 	import { A } from 'flowbite-svelte';
     import { onMount, onDestroy, type EventDispatcher } from 'svelte';
-    import { selectedWallet } from 'avm-wallet-svelte';
+    import { selectedWallet } from '$lib/wallet';
 	import { goto, invalidateAll } from '$app/navigation';
     import { toast } from '@zerodevx/svelte-toast';
     import { copy } from 'svelte-copy';

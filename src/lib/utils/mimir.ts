@@ -919,7 +919,7 @@ export function createListingsStore() {
                     .filter(listing => 
                         listing.token !== undefined && 
                         listing.token.owner === listing.seller && 
-                        listing.token.approved === algosdk.getApplicationAddress(Number(listing.mpContractId))
+                        listing.token.approved === algosdk.getApplicationAddress(Number(listing.mpContractId)).toString()
                     )
                     .map(listing => {
                         const token = listing.token!;

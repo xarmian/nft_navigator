@@ -8,7 +8,7 @@
   import CollectionAnalytics from './CollectionAnalytics.svelte';
   import CollectionControls from './CollectionControls.svelte';
   import { inview } from 'svelte-inview';
-  import { selectedWallet } from 'avm-wallet-svelte';
+  import { selectedWallet } from '$lib/wallet';
   import { requestWalletPicker } from '../../../../../../stores/walletPicker';
   import type { SearchViewState } from '$lib/utils/tokenSearch';
 

@@ -1,5 +1,5 @@
 import type { Currency } from '$lib/data/types';
-import { algodClient, algodIndexer } from './algod';
+import { algodClient, algodIndexer, ulujsAlgodClient } from './algod';
 import { arc200 as Contract } from "ulujs";
 import { currencies } from '../../stores/collection';
 import { get } from 'svelte/store';
@@ -8,21 +8,16 @@ import { WVOI2_CONTRACT_ID } from '../data/constants';
 export const getWalletBalance = async (address: string, assetId: number): Promise<number> => {
     try {
         if (assetId == 0) throw new Error('Native Token');
-        const ctc = new Contract(assetId, algodClient, algodIndexer);
+        const ctc = new Contract(assetId, ulujsAlgodClient, algodIndexer);
         const balance = await ctc.arc200_balanceOf(address);
         return (balance.success) ? Number(balance.returnValue) : 0;
     }
     catch (err) {
         try {
-            if (assetId === 0) {
-                const accountInfo = await algodClient.accountInformation(address).do();
-                return accountInfo.amount;
-            }
-            else {
-                const accountInfo = await algodClient.accountInformation(address).do();
-                const assetHolding = accountInfo.assets.find((a: { assetId: number }) => a.assetId === assetId);
-                return (assetHolding) ? assetHolding.amount : 0;
-            }
+            const accountInfo = await algodClient.accountInformation(address).do();
+            if (assetId === 0) return Number(accountInfo.amount);
+            const assetHolding = accountInfo.assets?.find((asset) => asset.assetId === BigInt(assetId));
+            return Number(assetHolding?.amount ?? 0);
         }
         catch (err) {
             return 0;
@@ -61,7 +56,7 @@ export const getCurrency = async (assetId: number, forMarket: boolean = false): 
     } 
     else {
         try {
-            const ctc = new Contract(assetId, algodClient, algodIndexer);
+            const ctc = new Contract(assetId, ulujsAlgodClient, algodIndexer);
             const decimals = await ctc.arc200_decimals();
             const name = await ctc.arc200_name();
             const symbol = await ctc.arc200_symbol();
@@ -81,14 +76,16 @@ export const getCurrency = async (assetId: number, forMarket: boolean = false): 
         }
         catch (err) {
             try {
-                const assetInfo = await (algodClient.getAssetByID(assetId)).do();
+                const assetInfo = await algodClient.getAssetByID(assetId).do();
+                const { params } = assetInfo;
+                if (!params) return null;
                 const currency = {
-                    assetId: assetInfo.assetIndex,
-                    name: assetInfo.params.name,
-                    unitName: assetInfo.params.unitName,
-                    symbol: assetInfo.params.unitName,
-                    total: assetInfo.params.total,
-                    decimals: assetInfo.params.decimals,
+                    assetId: Number(assetInfo.index),
+                    name: params.name ?? '',
+                    unitName: params.unitName ?? '',
+                    symbol: params.unitName ?? '',
+                    total: Number(params.total),
+                    decimals: params.decimals,
                 };
                 currencies.set([...get(currencies), currency]);
                 return currency;

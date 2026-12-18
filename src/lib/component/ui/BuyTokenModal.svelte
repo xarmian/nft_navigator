@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { Currency, Listing, Token } from '$lib/data/types';
-    import { isSubmitted, pollUntil, classifyBuyerOwner, nextBuyView, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
+    import { pollUntil, classifyBuyerOwner, nextBuyView, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { mp } from 'ulujs';
-    import { algodClient, algodIndexer } from '$lib/utils/algod';
-    import { selectedWallet, signAndSendTransactions } from 'avm-wallet-svelte';
+    import { ulujsAlgodClient, algodIndexer } from '$lib/utils/algod';
+    import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance, getCurrency } from '$lib/utils/currency';
 	import { Breadcrumb, BreadcrumbItem } from 'flowbite-svelte';
@@ -82,6 +82,12 @@
     }
 
     async function buyToken() {
+        const signer = signerOf($selectedWallet);
+        if (!signer) {
+            sendingError = 'Connect a wallet that can sign transactions.';
+            sendingView = SendingView.Error;
+            return;
+        }
         const ticket = gate.tryStart();
         if (ticket === null) return;
         inFlight = true;
@@ -101,15 +107,6 @@
                 tokenId: (purchaseListing.currency === TOKEN_WVOI2 ? 0 : purchaseListing.currency).toString()
             };
 
-            const opts = {
-                paymentTokenId: purchaseListing.currency === 0 ? TOKEN_WVOI2 : purchaseListing.currency, // which token to use for payment with network token as wrapped network
-                wrappedNetworkTokenId: TOKEN_WVOI2, // which token to use for wrapped network token
-                extraTxns: [], // optional extra transactions to include in the atomic transfer such voi swap to payment token if available
-                algodClient,
-                indexerClient: algodIndexer,
-                skipEnsure: false
-            };
-
             const resp = await mp.buy(
                 buyer,  // Address of buyer
                 {
@@ -120,7 +117,14 @@
                     }
                 } as Listing,
                 c, // ARC200IndexerToken
-                opts,
+                {
+                    paymentTokenId: purchaseListing.currency === 0 ? TOKEN_WVOI2 : purchaseListing.currency, // which token to use for payment with network token as wrapped network
+                    wrappedNetworkTokenId: TOKEN_WVOI2, // which token to use for wrapped network token
+                    extraTxns: [], // optional extra transactions to include in the atomic transfer such voi swap to payment token if available
+                    algodClient: ulujsAlgodClient,
+                    indexerClient: algodIndexer,
+                    skipEnsure: false
+                },
             );
             if (myRun !== run || !gate.isCurrent(ticket)) return;
 
@@ -143,11 +147,11 @@
 
             const { contractId, tokenId } = purchasedToken;
             walletOpen = true;
-            const status = await signAndSendTransactions([decodedTxns]);
+            const outcome = await signAndSendGroup(decodedTxns, signer);
             walletOpen = false;
-            if (myRun !== run || !gate.isCurrent(ticket)) { if (!isSubmitted(status)) stoppedWaiting = false; return; }
-            if (!isSubmitted(status)) {
-                sendingError = 'The transaction was not submitted (cancelled or rejected in the wallet).';
+            if (myRun !== run || !gate.isCurrent(ticket)) { if (!outcome.submitted) stoppedWaiting = false; return; }
+            if (!outcome.submitted) {
+                sendingError = 'The node rejected the transaction.' + (outcome.message ? ' ' + outcome.message : '');
                 sendingView = SendingView.Error;
                 return;
             }

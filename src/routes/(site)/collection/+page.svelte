@@ -8,7 +8,7 @@
 	import MultiCollectionView from '$lib/component/ui/MultiCollectionView.svelte';
     import { fade, fly } from 'svelte/transition';
     import LoadingSpinner from '$lib/component/ui/LoadingSpinner.svelte';
-    import { selectedWallet } from "avm-wallet-svelte";
+    import { selectedWallet } from "$lib/wallet";
     import { getTokens } from "$lib/utils/indexer";
     import { requestWalletPicker } from "../../../stores/walletPicker";
     import { mineTabView, createWalletRequestGuard } from "$lib/utils/walletCollections";

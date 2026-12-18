@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isSubmitted, hasArcpayResult, isArcpayBid, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
+import { hasArcpayResult, isArcpayBid, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
 
 test('planStop: no run active', () => assert.deepEqual(planStop({ runActive: false, submitted: false, walletOpen: false, landed: 0, sentCount: 0, total: 1 }), { stop: true, view: 'keep', warn: false }));
 test('planStop: submitted while wallet open', () => assert.deepEqual(planStop({ runActive: true, submitted: true, walletOpen: true, landed: 0, sentCount: 0, total: 1 }), { stop: false, view: 'keep', warn: false }));
@@ -393,11 +393,6 @@ test('createRunGate notifies once per change', () => {
 	gate.end(ticket);
 	gate.end(ticket);
 	assert.deepEqual(values, [false, true, false]);
-});
-
-test('isSubmitted accepts only true', () => {
-	assert.equal(isSubmitted(true), true);
-	for (const value of [false, undefined, null, 'true', 1, {}, []]) assert.equal(isSubmitted(value), false);
 });
 
 test('hasArcpayResult requires non-whitespace text', () => {

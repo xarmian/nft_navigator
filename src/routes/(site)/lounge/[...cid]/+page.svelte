@@ -4,7 +4,7 @@
     import Message from './Message.svelte';
     import { inview } from 'svelte-inview';
 	import type { Collection, Token, IPoll } from "$lib/data/types";
-    import { selectedWallet, verifyToken, type WalletConnectionResult } from "avm-wallet-svelte";
+    import { selectedWallet, verifyToken, type WalletRef } from "$lib/wallet";
 	import { onMount, onDestroy } from "svelte";
     import { getTokens, getCollections } from "$lib/utils/indexer";
     import { Tabs, ButtonGroup, Button, Popover, Indicator } from 'flowbite-svelte';
@@ -26,7 +26,7 @@
     
     export let data: PageData;
 
-    let wallet: WalletConnectionResult | null = null;
+    let wallet: WalletRef | null = null;
     let userCollections: Collection[] = [];
     let allCollections: Collection[] = [];
     let nonUserCollections: Collection[] = [];

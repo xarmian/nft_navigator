@@ -4,7 +4,7 @@
     import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
     import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
     import { zeroAddress } from '$lib/data/constants';
-    import { selectedWallet, WalletOptions } from 'avm-wallet-svelte';
+    import { selectedWallet } from '$lib/wallet';
     import { requestWalletPicker } from '../../../stores/walletPicker';
 	import SendTokenModal from './SendTokenModal.svelte';
 	import { getCurrency } from '$lib/utils/currency';
@@ -147,7 +147,7 @@
                         const marketToken = marketData.listings[0];
                         if (marketToken && !marketToken.sale) {
                             // check if token owner == marketToken.seller and mpContract id still approved to sell token
-                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId))) {
+                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId)).toString()) {
                                 listing = marketToken;
                             }
                         }
@@ -530,8 +530,7 @@
             try {
                 const roundInfo = await algodIndexer.lookupBlock(lookupToken.mintRound).do();
                 if (token !== lookupToken) return;
-                const timestamp = roundInfo.timestamp;
-                const date = new Date(timestamp * 1000);
+                const date = new Date(Number(roundInfo.timestamp) * 1000);
                 mintDate = date.toLocaleDateString('en-US', { 
                     year: 'numeric', 
                     month: 'short', 
@@ -746,7 +745,7 @@
                                             <span>Connect wallet to buy</span>
                                         </button>
                                     </div>
-                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner && $selectedWallet.app === WalletOptions.WATCH}
+                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner && $selectedWallet.isWatch}
                                     <div class="flex flex-col gap-2">
                                         <div class="text-gray-700 dark:text-gray-200">This is a watch-only address. Connect a wallet that can sign to buy.</div>
                                         <button type="button" on:click|stopPropagation={onRequestWallet}

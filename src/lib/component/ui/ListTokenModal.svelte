@@ -6,12 +6,12 @@
     import { planListing } from '$lib/utils/openListings';
     import { buildMarketplaceDeletes, decodeTransactions, openListingIds, prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import { getListings } from '$lib/utils/mimir';
-    import { isSubmitted, pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
+    import { pollUntil, classifyTarget, planStop, stopSummary, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { arc72, mp } from 'ulujs';
-    import { algodClient, algodIndexer } from '$lib/utils/algod';
-    import { selectedWallet, signAndSendTransactions } from 'avm-wallet-svelte';
+    import { ulujsAlgodClient, algodIndexer } from '$lib/utils/algod';
+    import { selectedWallet, signerOf, signAndSendGroup } from '$lib/wallet';
     import algosdk from 'algosdk';
 	import { getWalletBalance, getCurrency } from '$lib/utils/currency';
 	import { Breadcrumb, BreadcrumbItem } from 'flowbite-svelte';
@@ -126,6 +126,12 @@
     }
 
     async function listToken() {
+        const signer = signerOf($selectedWallet);
+        if (!signer) {
+            sendingError = 'Connect a wallet that can sign transactions.';
+            sendingView = SendingView.Error;
+            return;
+        }
         const abandonKey = 'list:' + token.contractId + '-' + token.tokenId;
         const ticket = gate.tryStart(abandonKey);
         if (ticket === null) return;
@@ -164,7 +170,7 @@
                         formatBytes: false,
                         simulate: true,
                     };
-                    const ctc = new arc72(contractId, algodClient, algodIndexer, opts);
+                    const ctc = new arc72(contractId, ulujsAlgodClient, algodIndexer, opts);
                     // Keep token IDs as bigint at runtime despite ulujs's number types for approve and list.
                     const resp = await ctc.arc72_approve(zeroAddress, exactTokenId(tokenId) as unknown as number, true, true);
                     if (shouldStop()) return;
@@ -206,7 +212,7 @@
                 const plan = await planListing({
                     ids,
                     buildListing: batch => mp.list(seller, listingToken, price, listingCurrency, {
-                        algodClient,
+                        algodClient: ulujsAlgodClient,
                         indexerClient: algodIndexer,
                         paymentTokenId: 0,
                         wrappedNetworkTokenId: TOKEN_WVOI2,
@@ -233,18 +239,18 @@
 
             transactionId = decodedTxns[decodedTxns.length - 1].txID();
             const initialApproved = submittedToken.approved;
-            const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206);
+            const expectedApproved = doDelete ? zeroAddress : algosdk.getApplicationAddress(ctcInfoMp206).toString();
             const submittedListing = clearing || salePriceAU === undefined ? null : {
                 collectionId: contractId, tokenId, seller, mpContractId: ctcInfoMp206,
-                price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => tx.firstRound)),
+                price: salePriceAU, firstRound: Math.min(...decodedTxns.map(tx => Number(tx.firstValid))),
                 replacedListingIds: deletedIds,
             };
             walletOpen = true;
-            const status = await signAndSendTransactions([decodedTxns]);
+            const outcome = await signAndSendGroup(decodedTxns, signer);
             walletOpen = false;
-            if (myRun !== run || !gate.isCurrent(ticket)) { if (!isSubmitted(status)) stoppedWaiting = false; return; }
-            if (!isSubmitted(status)) {
-                sendingError = 'The transaction was not submitted (cancelled or rejected in the wallet).';
+            if (myRun !== run || !gate.isCurrent(ticket)) { if (!outcome.submitted) stoppedWaiting = false; return; }
+            if (!outcome.submitted) {
+                sendingError = 'The node rejected the transaction.' + (outcome.message ? ' ' + outcome.message : '');
                 sendingView = SendingView.Error;
                 return;
             }
