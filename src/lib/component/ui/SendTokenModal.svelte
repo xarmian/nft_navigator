@@ -290,7 +290,8 @@
                     walletOpen = false;
                     if (!live()) { if (!outcome.submitted) stoppedWaiting = false; return false; }
                     if (!outcome.submitted) {
-                        if (live()) { sendingError = 'The node rejected the transaction.'; sendingView = SendingView.Error; }
+                        sendingError = 'The node rejected the transaction.' + (outcome.message ? ' ' + outcome.message : '');
+                        sendingView = SendingView.Error;
                         return false;
                     }
                     if (!live()) return false;

@@ -250,7 +250,7 @@
             walletOpen = false;
             if (myRun !== run || !gate.isCurrent(ticket)) { if (!outcome.submitted) stoppedWaiting = false; return; }
             if (!outcome.submitted) {
-                sendingError = 'The node rejected the transaction.';
+                sendingError = 'The node rejected the transaction.' + (outcome.message ? ' ' + outcome.message : '');
                 sendingView = SendingView.Error;
                 return;
             }
