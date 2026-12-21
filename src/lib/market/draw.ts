@@ -80,25 +80,9 @@ export function walkSeconds(random: () => number = Math.random): number {
 
 // ---- Random sales ----
 
-/** A node as the list of the network gives it: health, version and addresses by position. */
-type NodeRow = unknown[];
-
-/** Which addresses have a node that counts. The last node of an address decides. */
-export function healthByAddress(rows: NodeRow[]): Map<string, boolean> {
-	const health = new Map<string, boolean>();
-	for (const row of rows) {
-		const good = Number(row[2]) >= 5.0 && row[13] === '3.22.1';
-		for (const address of (row[11] as string[] | null) ?? []) health.set(address, good);
-	}
-	return health;
-}
-
-export function qualifies(
-	seller: string,
-	status: Map<string, string>,
-	health: Map<string, boolean>
-): boolean {
-	return status.get(seller) === 'Online' && health.get(seller) === true;
+/** A seller counts when their account is online. */
+export function qualifies(seller: string, status: Map<string, string>): boolean {
+	return status.get(seller) === 'Online';
 }
 
 export function pickOne<T>(list: readonly T[], random: () => number = Math.random): T | null {

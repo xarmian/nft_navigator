@@ -61,28 +61,19 @@ test('mixing keeps every name, and the walk takes 3 to 10 seconds', () => {
 	);
 });
 
-test('a seller counts when online with a healthy node of the right version', () => {
-	const row = (health: number, version: string, addresses: string[] | null) => {
-		const node: unknown[] = Array(14).fill(null);
-		node[2] = health;
-		node[11] = addresses;
-		node[13] = version;
-		return node;
-	};
-	const health = draw.healthByAddress([
-		row(5, '3.22.1', ['good', 'first good']),
-		row(4.9, '3.22.1', ['sick', 'first good']),
-		row(9, '3.21.0', ['old']),
-		row(9, '3.22.1', null)
+test('a seller counts when their account is online', () => {
+	const status = new Map([
+		['on', 'Online'],
+		['off', 'Offline'],
+		['out', 'NotParticipating']
 	]);
-	const status = new Map(
-		['good', 'sick', 'old', 'first good'].map((name) => [name, 'Online'] as const)
+	assert.deepEqual(
+		['on', 'off', 'out', 'unknown'].filter((seller) => draw.qualifies(seller, status)),
+		['on']
 	);
-	assert.equal(draw.qualifies('good', status, health), true);
-	for (const seller of ['sick', 'old', 'first good', 'unknown']) {
-		assert.equal(draw.qualifies(seller, status, health), false, seller);
-	}
-	assert.equal(draw.qualifies('good', new Map([['good', 'Offline']]), health), false);
+});
+
+test('a draw takes one entry, each with the same chance', () => {
 	assert.equal(draw.pickOne([]), null);
 	assert.equal(
 		draw.pickOne(['a', 'b'], () => 0.6),

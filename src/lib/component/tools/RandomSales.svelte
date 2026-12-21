@@ -2,32 +2,30 @@
 	import type { Sale } from '$lib/data/types';
 	import { algodClient } from '$lib/utils/algod';
 	import { indexerBaseURL } from '$lib/utils/indexer';
-	import { healthByAddress, pickOne, qualifies } from '$lib/market/draw';
+	import { pickOne, qualifies } from '$lib/market/draw';
 	import { orNull } from '$lib/market/load';
 	import { shortAddress } from '$lib/market/piece';
-	import { formatPrice } from '$lib/market/price';
 	import { PRIMARY } from '$lib/component/token/buttons';
+	import Price from '$lib/component/market/Price.svelte';
 	import Winner from './Winner.svelte';
 
-	const NODES = 'https://analytics.testnet.voi.nodly.io/v0/network/nodes/day';
 	const TIMEOUT = 15000;
 
 	let day = $state('');
 	let onlyUnique = $state(false);
 	let loading = $state(false);
-	let failed = $state<'sales' | 'status' | 'health' | null>(null);
+	let failed = $state<'sales' | 'status' | null>(null);
 	/** Null until a day was read. */
 	let sales = $state.raw<Sale[] | null>(null);
 	let status = $state.raw(new Map<string, string>());
-	let health = $state.raw(new Map<string, boolean>());
 	let winner = $state<string | null>(null);
 	let run = 0;
 
 	const every = $derived((sales ?? []).map((sale) => sale.seller));
 	const sellers = $derived([...new Set(every)]);
-	const good = (seller: string) => qualifies(seller, status, health);
+	const good = (seller: string) => qualifies(seller, status);
 	const pool = $derived((onlyUnique ? sellers : every).filter(good));
-	/** Without both answers nobody can be said to count, or not to. */
+	/** Until the accounts are read nobody can be said to count, or not to. */
 	const unknown = $derived(loading || failed !== null);
 	const figures = $derived([
 		{ label: 'Sales', value: every.length },
@@ -71,21 +69,17 @@
 			loading = false;
 			return;
 		}
-		const [accounts, nodes] = await Promise.all([
-			orNull(
-				Promise.all(
-					asked.map(async (seller) => {
-						const { status } = await algodClient.accountInformation(seller).do();
-						return [seller, status] as const;
-					})
-				)
-			),
-			orNull<{ data: unknown[][] }>(read(NODES))
-		]);
+		const accounts = await orNull(
+			Promise.all(
+				asked.map(async (seller) => {
+					const { status } = await algodClient.accountInformation(seller).do();
+					return [seller, status] as const;
+				})
+			)
+		);
 		if (id !== run) return;
 		status = new Map(accounts ?? []);
-		health = healthByAddress(nodes?.data ?? []);
-		failed = !accounts ? 'status' : !nodes ? 'health' : null;
+		failed = accounts ? null : 'status';
 		loading = false;
 	}
 </script>
@@ -100,8 +94,8 @@
 
 <div class="max-w-3xl">
 	<p>
-		Draws the seller of one of the sales of a day. A seller counts when their account is online and
-		runs a healthy node.
+		Draws the seller of one of the sales of a day. A seller counts when their account is online,
+		which means that it takes part in running the network.
 	</p>
 	<div class="mt-5 flex flex-wrap items-end gap-x-6 gap-y-3">
 		<label class="block w-52">
@@ -145,9 +139,7 @@
 			<p role="alert">
 				{failed === 'sales'
 					? 'The sales did not load.'
-					: failed === 'status'
-						? 'The accounts of the sellers did not load, so it is unknown who is online.'
-						: 'The list of nodes did not load, so it is unknown who runs a healthy one.'}
+					: 'The accounts of the sellers did not load, so it is unknown who is online.'}
 			</p>
 			<button type="button" class="action" onclick={load}>Try again</button>
 		</div>
@@ -173,7 +165,6 @@
 					{/each}
 					<th scope="col" class="py-2 pr-6 text-right font-normal">Price</th>
 					<th scope="col" class="py-2 pr-4 font-normal">Account</th>
-					<th scope="col" class="py-2 pr-4 font-normal">Healthy node</th>
 					<th scope="col" class="py-2 font-normal">Counts</th>
 				</tr>
 			</thead>
@@ -192,12 +183,9 @@
 						<td class="py-2 pr-4">{@render account(sale.seller)}</td>
 						<td class="py-2 pr-4">{@render account(sale.buyer)}</td>
 						<td class="whitespace-nowrap py-2 pr-6 text-right tabular-nums"
-							>{formatPrice(sale.price)}</td
+							><Price atomic={sale.price} /></td
 						>
 						<td class="py-2 pr-4">{status.get(sale.seller) ?? '-'}</td>
-						<td class="py-2 pr-4">
-							{health.has(sale.seller) ? (health.get(sale.seller) ? 'Yes' : 'No') : '-'}
-						</td>
 						<td class="py-2"
 							>{unknown
 								? '-'
