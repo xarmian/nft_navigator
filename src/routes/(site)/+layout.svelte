@@ -7,8 +7,6 @@
 	import { shortAddress } from '$lib/market/piece';
 	import Cookies from 'js-cookie';
 	import { invalidateAll } from '$app/navigation';
-	import { Confetti } from 'svelte-confetti';
-	import { showConfetti } from '../../stores/collection';
 	import { PUBLIC_WALLET_CONNECT_PROJECT_ID } from '$env/static/public';
 	import { walletPickerRequest } from '../../stores/walletPicker';
 	import SiteHeader from '$lib/component/frame/SiteHeader.svelte';
@@ -117,9 +115,4 @@
 	<SearchDialog bind:this={search} />
 
 	<SvelteToast options={{}} />
-	{#if $showConfetti}
-		<div class="pointer-events-none fixed inset-0">
-			<Confetti x={[-5, 5]} y={[0, 0.1]} delay={[0, 2000]} amount={400} fallDistance="100vh" />
-		</div>
-	{/if}
 </div>
