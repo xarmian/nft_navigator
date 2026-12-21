@@ -21,5 +21,5 @@
 	<!-- The types of this package only know class components. -->
 	<Markdown source={parts as never} renderers={renderers as never} />
 {:else}
-	<p class="whitespace-pre-line break-words">{source}</p>
+	<p class="whitespace-pre-line">{source}</p>
 {/if}

@@ -240,7 +240,7 @@
                 </div>
 
                 <!-- Message Content -->
-                <div class="prose prose-sm dark:prose-invert max-w-none">
+                <div class="prose prose-sm dark:prose-invert max-w-none [overflow-wrap:anywhere]">
                     <LoungeText source={message.message} />
                     {#if message.images}
                         <div class="grid gap-2 mt-4 grid-cols-3">
@@ -387,7 +387,7 @@
                                                 {timeSince(comment.timestamp)}
                                             </span>
                                         </div>
-                                        <div class="prose prose-sm dark:prose-invert max-w-none mb-3">
+                                        <div class="prose prose-sm dark:prose-invert max-w-none [overflow-wrap:anywhere] mb-3">
                                             <LoungeText source={comment.comment} />
                                         </div>
                                         <Reactions comment={comment} message={message} />

@@ -58,10 +58,32 @@ test('a post that is very long or deeply nested is shown as it was typed', () =>
 	}
 });
 
-test('a poll without answers is no poll', () => {
+test('a table that would grow huge is shown as it was typed, and quickly', () => {
+	const table = (columns: number, rows: number) =>
+		`|${'a|'.repeat(columns)}\n|${'-|'.repeat(columns)}\n${'a\n'.repeat(rows)}`;
+	assert.equal(readPost(table(4, 30))?.[0].type, 'table');
+	const start = performance.now();
+	for (const columns of [20, 50, 100, 300, 500, 900]) {
+		assert.equal(readPost(table(columns, 2000).slice(0, 4000)), null, String(columns));
+		assert.equal(readPost(table(columns, 2000).slice(1, 4000)), null, String(columns));
+	}
+	assert.ok(performance.now() - start < 1000);
+});
+
+test('a poll without readable answers is no poll', () => {
 	const poll = { options: { 0: 'Yes' }, endTime: '', voteWeight: 'wallet', publicVoting: false };
 	assert.equal(readPoll(poll as never), poll);
-	for (const bad of [null, undefined, {}, { options: null }, { options: 'x' }, 'x', 7]) {
+	assert.ok(readPoll({ options: { 0: 'Yes' }, votes: { 0: 2 }, endTime: null } as never));
+	const odd = { toString: 1, valueOf: 1 };
+	for (const bad of [
+		...[null, undefined, {}, { options: null }, { options: 'x' }, { options: {} }, 'x', 7],
+		...[{ options: { 0: odd } }, { options: { 0: 'a' }, endTime: odd }],
+		...[
+			{ options: { 0: 'a' }, votes: { 0: odd } },
+			{ options: { 0: 'a' }, votes: 'x' }
+		],
+		{ options: Array(51).fill('a') }
+	]) {
 		assert.equal(readPoll(bad as never), undefined, JSON.stringify(bad));
 	}
 });
@@ -80,6 +102,11 @@ test('posts and comments are shown through LoungeText and its own parts', () => 
 	assert.match(text, /<Markdown source={parts\b[^>]* renderers={renderers\b/);
 	assert.match(part('Link'), /link = \$derived\(safeLink\(href\)\)[^]*{#if link}[^]*href={link}/);
 	assert.match(part('Image'), /src = \$derived\(safeImage\(href\)\)[^]*{#if src}[^]*<img {src}/);
-	assert.doesNotMatch(part('Code'), /class/);
+	assert.match(part('Code'), /<pre class="whitespace-pre-wrap"><code>{text}</);
+	assert.equal(message.match(/overflow-wrap:anywhere/g)?.length, 2);
+	assert.match(text, /{:else}\s*<p [^>]*>{source}<\/p>\s*{\/if}/);
+	assert.match(part('Link'), /rel="noopener noreferrer nofollow"/);
+	assert.match(part('Image'), /referrerpolicy="no-referrer"/);
+	assert.match(message, /if \(poll\.votes && Object\.keys\(poll\.votes\)\.length\)/);
 	assert.match(message, /poll = readPoll\(message\.poll\)/);
 });
