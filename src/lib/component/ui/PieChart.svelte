@@ -1,6 +1,7 @@
 <script lang="ts">
     import * as d3 from "d3";
     import type { Collection } from '$lib/data/types';
+    import { escapeHtml } from '$lib/utils/escapeHtml';
     import { getImageUrl } from '$lib/utils/functions';
 
     interface ChartData {
@@ -59,8 +60,8 @@
                 <div class="flex items-start gap-4">
                     <div class="flex-shrink-0">
                         ${collection.highforgeData?.coverImageURL 
-                            ? `<img src="${getImageUrl(collection.highforgeData.coverImageURL, 100)}" 
-                                   alt="${collection.highforgeData?.title || 'Collection Cover'}"
+                            ? `<img src="${escapeHtml(getImageUrl(collection.highforgeData.coverImageURL, 100))}" 
+                                   alt="${escapeHtml(collection.highforgeData?.title || 'Collection Cover')}"
                                    class="w-16 h-16 rounded-lg object-cover">`
                             : `<div class="w-16 h-16 rounded-lg bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
                                  <i class="fas fa-image text-2xl text-gray-400"></i>
@@ -69,7 +70,7 @@
                     </div>
                     <div class="flex-1 min-w-0">
                         <h3 class="font-bold text-lg truncate mb-2">
-                            ${collection.highforgeData?.title || `Collection #${collection.contractId}`}
+                            ${escapeHtml(collection.highforgeData?.title || `Collection #${collection.contractId}`)}
                         </h3>
                         <div class="grid grid-cols-2 gap-2 text-sm">
                             <div class="bg-gray-50 dark:bg-gray-800 p-2 rounded-lg">
