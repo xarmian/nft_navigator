@@ -492,7 +492,7 @@
     tooltipElement.innerHTML = `
       <div class="font-bold">${escapeHtml(name)}</div>
       <div class="text-sm opacity-75">${escapeHtml(address)}</div>
-      <div class="mt-1">${points} points</div>
+      <div class="mt-1">${escapeHtml(points)} points</div>
     `;
   }
   

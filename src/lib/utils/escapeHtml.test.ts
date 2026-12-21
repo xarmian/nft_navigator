@@ -25,7 +25,12 @@ test('tooltips escape every name and address they show', () => {
 	assert.match(owners, /\${escapeHtml\(item\.name\)}/);
 	assert.doesNotMatch(owners, /\${item\.name}/);
 	const wheel = read('routes/(site)/nftgames/SpinWheel.svelte');
-	const tooltip = wheel.slice(wheel.indexOf('tooltipElement.innerHTML'));
-	assert.match(tooltip, /\${escapeHtml\(name\)}/);
-	assert.doesNotMatch(tooltip.slice(0, tooltip.indexOf('`;')), /\${name}/);
+	const start = wheel.indexOf('tooltipElement.innerHTML');
+	const tooltip = wheel.slice(start, wheel.indexOf('`;', start));
+	const shown = tooltip.match(/\${[^}]*}/g);
+	assert.deepEqual(shown, [
+		'${escapeHtml(name)}',
+		'${escapeHtml(address)}',
+		'${escapeHtml(points)}'
+	]);
 });
