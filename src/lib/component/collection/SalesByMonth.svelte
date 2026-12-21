@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { scaleLinear } from 'd3-scale';
 	import type { Month } from '$lib/market/collections';
-	import { formatPrice } from '$lib/market/price';
+	import Price from '$lib/component/market/Price.svelte';
 
 	let { months }: { months: Month[] } = $props();
 
@@ -15,7 +15,6 @@
 	const name = (entry: Month) => long.format(dateOf(entry.month));
 	const number = (value: number) => value.toLocaleString('en-US');
 	const amount = (value: number) => `${number(value)} ${value === 1 ? 'sale' : 'sales'}`;
-	const voi = (value: number) => formatPrice(Math.round(value / 1e6) * 1e6);
 
 	const active = $derived(months.filter((entry) => entry.sales));
 	const best = $derived(
@@ -38,7 +37,7 @@
 	<figcaption class="mb-4 min-h-[3rem] text-ink-2 sm:min-h-[1.5rem]">
 		{#if pointed}
 			<span class="font-medium text-ink">{name(pointed)}:</span>
-			{pointed.sales ? `${amount(pointed.sales)}, ${voi(pointed.volume)}` : 'no sales'}
+			{#if pointed.sales}{amount(pointed.sales)}, <Price atomic={pointed.volume} />{:else}no sales{/if}
 		{:else}
 			Sales in {active.length} of {months.length} months. The most were {number(best.sales)} in {name(
 				best
@@ -113,7 +112,7 @@
 					<tr class="border-b border-rule">
 						<th scope="row" class="py-2 font-normal">{name(entry)}</th>
 						<td class="py-2 text-right">{number(entry.sales)}</td>
-						<td class="py-2 text-right">{voi(entry.volume)}</td>
+						<td class="py-2 text-right"><Price atomic={entry.volume} /></td>
 					</tr>
 				{/each}
 			</tbody>

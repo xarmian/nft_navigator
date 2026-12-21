@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { piecePath } from '$lib/market/piece';
-	import { formatPrice } from '$lib/market/price';
 	import { NO_FILTERS, saleUrl } from '$lib/market/saleFilters';
 	import { when } from '$lib/market/when';
 	import Art from '$lib/component/piece/Art.svelte';
 	import PieceCard from '$lib/component/piece/PieceCard.svelte';
 	import BudgetScale from '$lib/component/market/BudgetScale.svelte';
 	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
+	import Price from '$lib/component/market/Price.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -104,9 +104,10 @@
 						</span>
 						<span class="shrink-0 text-right">
 							<span class="block font-medium tabular-nums">
-								{sale.unit === null ? '' : formatPrice(sale.price, sale.unit)}{sale.others
-									? ' each'
-									: ''}
+								{#if sale.unit !== null}<Price
+										atomic={sale.price}
+										unit={sale.unit}
+									/>{/if}{sale.others ? ' each' : ''}
 							</span>
 							<time
 								datetime={new Date(sale.soldAt * 1000).toISOString()}
@@ -175,9 +176,10 @@
 								<span class="min-w-0">
 									<span class="block truncate font-medium italic">{row.name}</span>
 									<span class="block truncate text-sm text-ink-2 sm:hidden">
-										{number(row.pieces)} pieces{row.from === null
-											? ''
-											: `, from ${formatPrice(row.from)}`}
+										{number(row.pieces)} pieces{#if row.from !== null}, from <Price
+												atomic={row.from}
+												raised
+											/>{/if}
 									</span>
 								</span>
 							</a>
@@ -191,7 +193,12 @@
 							{row.forSale === null ? '' : number(row.forSale)}
 						</td>
 						<td class="py-2.5 pl-3 text-right max-sm:hidden">
-							{row.from === null ? '' : formatPrice(row.from)}
+							{#if row.from !== null}
+								<!-- Above the link that covers the row, so pointing at a rounded price shows all of it. -->
+								<a href="/collection/{row.contractId}" tabindex="-1" class="relative z-10"
+									><Price atomic={row.from} /></a
+								>
+							{/if}
 						</td>
 					</tr>
 				{/each}

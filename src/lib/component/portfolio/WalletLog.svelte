@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { orNull } from '$lib/market/load';
 	import { pieceKey, piecePath, shortAddress } from '$lib/market/piece';
-	import { formatPrice } from '$lib/market/price';
 	import { loadWalletLog, type WalletLog } from '$lib/market/walletLoad';
 	import { groupLog, walletAction, type WalletAction } from '$lib/market/wallets';
 	import { when } from '$lib/market/when';
+	import Price from '$lib/component/market/Price.svelte';
 	import Art from '$lib/component/piece/Art.svelte';
 
 	let { first, wallet, now }: { first: WalletLog; wallet: string; now: number } = $props();
@@ -109,7 +109,7 @@
 					<div class="shrink-0 text-right sm:w-44">
 						{#if entry.price !== undefined && entry.unit !== null}
 							<p class="font-medium tabular-nums">
-								{formatPrice(entry.price, entry.unit)}{same.length > 1 ? ' each' : ''}
+								<Price atomic={entry.price} unit={entry.unit} />{same.length > 1 ? ' each' : ''}
 							</p>
 						{/if}
 						<a

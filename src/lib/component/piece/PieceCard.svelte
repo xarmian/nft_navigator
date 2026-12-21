@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { pieceKey, piecePath, shortAddress, type Piece } from '$lib/market/piece';
-	import { formatPrice } from '$lib/market/price';
+	import Price from '$lib/component/market/Price.svelte';
 	import Art from './Art.svelte';
 
 	type Props = {
@@ -58,7 +58,10 @@
 		{/if}
 		{#if piece.price !== undefined}
 			<span class="mt-1 block truncate font-semibold tabular-nums text-magenta">
-				{piece.unit === null ? 'See price' : formatPrice(piece.price, piece.unit)}
+				{#if piece.unit === null}See price{:else}<Price
+						atomic={piece.price}
+						unit={piece.unit}
+					/>{/if}
 			</span>
 		{:else if piece.owner}
 			<span class="mt-1 block truncate text-sm text-ink-2">

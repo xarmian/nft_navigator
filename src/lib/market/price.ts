@@ -22,6 +22,34 @@ export function formatPrice(atomic: number | string | bigint, unit: Unit = VOI):
 	return `${formatAmount(atomic, unit.decimals)} ${unit.symbol}`;
 }
 
+/**
+ * A price for a card, a row or a figure, where an exact one can be too long: whole from a thousand
+ * up, at most two decimals from one up, and three digits after the zeros below one. `full` is the
+ * exact price when rounding changed it.
+ */
+export function shortPrice(
+	atomic: number | string | bigint,
+	unit: Unit = VOI
+): { text: string; full: string | undefined } {
+	const exact = formatPrice(atomic, unit);
+	let value: bigint;
+	try {
+		value = BigInt(atomic);
+	} catch {
+		return { text: exact, full: undefined };
+	}
+	const one = 10n ** BigInt(unit.decimals);
+	const dropped =
+		value >= 1000n * one
+			? unit.decimals
+			: value >= one
+				? unit.decimals - 2
+				: value.toString().length - 3;
+	const step = 10n ** BigInt(Math.max(0, dropped));
+	const text = formatPrice(((value + step / 2n) / step) * step, unit);
+	return { text, full: text === exact ? undefined : exact };
+}
+
 /** Reads a typed budget in whole VOI, with or without separators. Anything unusable is null. */
 export function parseBudget(value: string | null | undefined): number | null {
 	const text = (value ?? '').replace(/[,\s]/g, '');

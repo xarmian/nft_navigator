@@ -7,9 +7,9 @@
 		type Month,
 		type SalesFigures
 	} from '$lib/market/collections';
-	import { formatPrice } from '$lib/market/price';
 	import { when } from '$lib/market/when';
 	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
+	import Price from '$lib/component/market/Price.svelte';
 	import ActivityLog from './ActivityLog.svelte';
 	import Pager from './Pager.svelte';
 	import SalesByMonth from './SalesByMonth.svelte';
@@ -35,23 +35,18 @@
 
 	/** A chart of one or two sales says less than the log below it. */
 	const ENOUGH = 3;
-	const voi = (value: number) => formatPrice(Math.round(value / 1e6) * 1e6);
 	const pages = $derived(Math.ceil((log?.total ?? 0) / PAGE_SIZE));
 	const kinds = $derived([
 		{ label: 'Everything', href: activityUrl(contractId, false), current: !salesOnly },
 		{ label: 'Sales only', href: activityUrl(contractId, true), current: salesOnly }
 	]);
-	const rows = $derived(
+	const rows = $derived<{ label: string; value?: string; price?: number }[]>(
 		figures
 			? [
 					{ label: 'Pieces sold', value: figures.sales.toLocaleString('en-US') },
-					{ label: 'Sold for in total', value: voi(figures.volume) },
-					...(figures.middle === null
-						? []
-						: [{ label: 'Middle price', value: formatPrice(figures.middle) }]),
-					...(figures.highest === null
-						? []
-						: [{ label: 'Highest price', value: formatPrice(figures.highest) }]),
+					{ label: 'Sold for in total', price: figures.volume },
+					...(figures.middle === null ? [] : [{ label: 'Middle price', price: figures.middle }]),
+					...(figures.highest === null ? [] : [{ label: 'Highest price', price: figures.highest }]),
 					{ label: 'Last sale', value: when(figures.last, now) }
 				]
 			: []
@@ -71,7 +66,9 @@
 			{#each rows as row (row.label)}
 				<div>
 					<dt class="text-sm text-ink-2">{row.label}</dt>
-					<dd class="text-lg tabular-nums sm:text-xl">{row.value}</dd>
+					<dd class="text-lg tabular-nums sm:text-xl">
+						{#if row.price !== undefined}<Price atomic={row.price} />{:else}{row.value}{/if}
+					</dd>
 				</div>
 			{/each}
 		</dl>

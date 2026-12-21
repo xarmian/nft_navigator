@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Minting, OutsideLink } from '$lib/market/collections';
 	import { shortAddress } from '$lib/market/piece';
-	import { formatPrice } from '$lib/market/price';
+	import Price from '$lib/component/market/Price.svelte';
 	import Art from '$lib/component/piece/Art.svelte';
 	import ShareMenu from './ShareMenu.svelte';
 
@@ -114,7 +114,7 @@
 							<a
 								href="/collection/{contractId}/forsale"
 								class="-my-2 inline-block py-2 font-semibold tabular-nums text-magenta hover:underline"
-								>{formatPrice(lowest)}</a
+								><Price atomic={lowest} /></a
 							>
 						</dd>
 					</div>
@@ -129,10 +129,9 @@
 					<div>
 						<dt class="text-sm text-ink-2">Minting now</dt>
 						<dd class="text-lg tabular-nums">
-							{number(collection.minting.done)} of {number(collection.minting.max)}{collection
-								.minting.price
-								? `, ${formatPrice(collection.minting.price)} each`
-								: ''}
+							{number(collection.minting.done)} of {number(
+								collection.minting.max
+							)}{#if collection.minting.price}, <Price atomic={collection.minting.price} /> each{/if}
 						</dd>
 					</div>
 				{/if}

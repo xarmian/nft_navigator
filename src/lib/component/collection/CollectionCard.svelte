@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { CollectionEntry } from '$lib/market/collections';
-	import { formatPrice } from '$lib/market/price';
+	import Price from '$lib/component/market/Price.svelte';
 	import Art from '$lib/component/piece/Art.svelte';
 
 	let { entry }: { entry: CollectionEntry } = $props();
@@ -22,7 +22,7 @@
 		{/if}
 		{#if entry.from !== null}
 			<span class="mt-1 block truncate font-semibold tabular-nums text-magenta">
-				{entry.pieces > 1 ? 'From ' : ''}{formatPrice(entry.from)}
+				{entry.pieces > 1 ? 'From ' : ''}<Price atomic={entry.from} />
 			</span>
 		{/if}
 	</span>

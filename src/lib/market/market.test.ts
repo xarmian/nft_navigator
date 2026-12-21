@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { ICollection, IListing } from '$lib/utils/mimir';
 import type { CollectionRow, Piece, SaleRow } from './piece';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { budgetPosition, countWithin, formatAmount, formatPrice, parseBudget } from './price.ts';
+import * as prices from './price.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import * as pieces from './piece.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
@@ -15,6 +15,8 @@ import * as saleFilters from './saleFilters.ts';
 import { createSearch, isAddress } from './search.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { when } from './when.ts';
+
+const { budgetPosition, countWithin, formatAmount, formatPrice, parseBudget, shortPrice } = prices;
 
 function piece(contractId: number, tokenId: string, extra: Partial<Piece> = {}): Piece {
 	return {
@@ -37,6 +39,45 @@ test('prices are exact and compact', () => {
 	assert.equal(formatAmount('1000000', 0), '1,000,000');
 	assert.equal(formatPrice(1500, { symbol: 'VIA', decimals: 2 }), '15 VIA');
 	assert.equal(formatAmount('nonsense'), '');
+});
+
+test('a price in a list is short, and the full amount goes with it when they differ', () => {
+	const VIA = { symbol: 'VIA', decimals: 2 };
+	const WHOLE = { symbol: 'PTS', decimals: 0 };
+	const TINY = { symbol: 'ETH', decimals: 18 };
+	for (const [atomic, unit, text, full] of [
+		// From a thousand up the part after the point goes.
+		[657030223390, undefined, '657,030 VOI', '657,030.22339 VOI'],
+		[7500500000, undefined, '7,501 VOI', '7,500.5 VOI'],
+		[1000400000, undefined, '1,000 VOI', '1,000.4 VOI'],
+		[20000000000000, undefined, '20,000,000 VOI', undefined],
+		// From one up there are at most two decimals.
+		[999999000, undefined, '1,000 VOI', '999.999 VOI'],
+		[420690000, undefined, '420.69 VOI', undefined],
+		[12345678, undefined, '12.35 VOI', '12.345678 VOI'],
+		[1000001, undefined, '1 VOI', '1.000001 VOI'],
+		// Below one there are three digits after the zeros.
+		[999999, undefined, '1 VOI', '0.999999 VOI'],
+		[123456, undefined, '0.123 VOI', '0.123456 VOI'],
+		[1236, undefined, '0.00124 VOI', '0.001236 VOI'],
+		[1, undefined, '0.000001 VOI', undefined],
+		[0, undefined, '0 VOI', undefined],
+		[123456, VIA, '1,235 VIA', '1,234.56 VIA'],
+		[5, VIA, '0.05 VIA', undefined],
+		[1234567, WHOLE, '1,234,567 PTS', undefined],
+		['1234567890123456789', TINY, '1.23 ETH', '1.234567890123456789 ETH'],
+		['12345', TINY, '0.0000000000000123 ETH', '0.000000000000012345 ETH']
+	] as const) {
+		assert.deepEqual(shortPrice(atomic, unit), { text, full }, String(atomic));
+	}
+});
+
+test('no price above zero is shown as zero, and a rounded one always has its full amount', () => {
+	for (let atomic = 1; atomic < 4e12; atomic = Math.ceil(atomic * 1.37)) {
+		const { text, full } = shortPrice(atomic);
+		assert.notEqual(text, '0 VOI', String(atomic));
+		assert.equal(full ?? text, formatPrice(atomic));
+	}
 });
 
 test('a typed budget accepts separators and refuses anything that is not an amount', () => {

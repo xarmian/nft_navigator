@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { CollectionEntry, IndexSort } from '$lib/market/collections';
-	import { formatPrice } from '$lib/market/price';
+	import Price from '$lib/component/market/Price.svelte';
 	import Art from '$lib/component/piece/Art.svelte';
 
 	type Props = {
@@ -66,9 +66,10 @@
 							<span class="block truncate font-medium italic" title={row.name}>{row.name}</span>
 							<span class="block truncate text-sm text-ink-2 sm:hidden">
 								{number(row.pieces)}
-								{row.pieces === 1 ? 'piece' : 'pieces'}{row.from === null
-									? ''
-									: `, from ${formatPrice(row.from)}`}
+								{row.pieces === 1 ? 'piece' : 'pieces'}{#if row.from !== null}, from <Price
+										atomic={row.from}
+										raised
+									/>{/if}
 							</span>
 						</span>
 					</a>
@@ -84,7 +85,12 @@
 					{row.forSale === null ? '' : number(row.forSale)}
 				</td>
 				<td class="py-2.5 pl-3 text-right max-sm:hidden">
-					{row.from === null ? '' : formatPrice(row.from)}
+					{#if row.from !== null}
+						<!-- Above the link that covers the row, so pointing at a rounded price shows all of it. -->
+						<a href="/collection/{row.contractId}" tabindex="-1" class="relative z-10"
+							><Price atomic={row.from} /></a
+						>
+					{/if}
 				</td>
 			</tr>
 		{/each}

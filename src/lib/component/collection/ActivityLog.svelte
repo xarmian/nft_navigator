@@ -2,8 +2,8 @@
 	import type { Pictures } from '$lib/market/collectionLoad';
 	import { viewPath, type LogEntry, type LogGroup } from '$lib/market/collections';
 	import { pieceKey, piecePath, shortAddress } from '$lib/market/piece';
-	import { formatPrice } from '$lib/market/price';
 	import { when } from '$lib/market/when';
+	import Price from '$lib/component/market/Price.svelte';
 	import Art from '$lib/component/piece/Art.svelte';
 
 	type Props = {
@@ -90,7 +90,7 @@
 				<p class="shrink-0 max-sm:flex max-sm:flex-wrap max-sm:gap-x-3 sm:text-right">
 					{#if group.price !== undefined && group.unit !== null}
 						<span class="font-medium tabular-nums sm:block">
-							{formatPrice(group.price, group.unit)}{group.others.length ? ' each' : ''}
+							<Price atomic={group.price} unit={group.unit} />{group.others.length ? ' each' : ''}
 						</span>
 					{/if}
 					<time
