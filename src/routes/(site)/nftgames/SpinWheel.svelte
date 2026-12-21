@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
+  import { escapeHtml } from '$lib/utils/escapeHtml';
   import { formatNumber } from '$lib/utils/format';
   import { fly, fade } from 'svelte/transition';
   import type { BaseLeaderboardEntry } from './types';
@@ -489,9 +490,9 @@
     const points = formatNumber(entry[valueProperty]);
     
     tooltipElement.innerHTML = `
-      <div class="font-bold">${name}</div>
-      <div class="text-sm opacity-75">${address}</div>
-      <div class="mt-1">${points} points</div>
+      <div class="font-bold">${escapeHtml(name)}</div>
+      <div class="text-sm opacity-75">${escapeHtml(address)}</div>
+      <div class="mt-1">${escapeHtml(points)} points</div>
     `;
   }
   

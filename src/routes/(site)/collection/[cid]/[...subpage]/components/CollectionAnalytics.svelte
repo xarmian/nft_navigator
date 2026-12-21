@@ -5,6 +5,7 @@
   import { getSales, getTransfers, getTokensWithPagination, getCollectors } from '$lib/utils/mimir';
   import { subDays, subWeeks, subMonths, format, parseISO } from 'date-fns';
   import type { Collection, Sale, Transfer, Token } from '$lib/data/types';
+  import { escapeHtml } from '$lib/utils/escapeHtml';
   import { getNFD } from '$lib/utils/nfd';
 
   export let collection: Collection;
@@ -176,7 +177,7 @@
     
     tooltip.innerHTML = `
       <div class="p-3">
-        <div class="font-medium text-sm">${item.name}</div>
+        <div class="font-medium text-sm">${escapeHtml(item.name)}</div>
         <div class="mt-1 text-xs text-gray-500 dark:text-gray-400">${item.count.toLocaleString()} tokens</div>
         <div class="font-medium text-xs">${item.percentage.toFixed(1)}% of supply</div>
       </div>
