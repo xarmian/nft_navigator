@@ -1,325 +1,190 @@
 <script lang="ts">
-	import { withEachKeys } from '$lib/utils/eachKeys';
-    import { sortCollections } from '$lib/utils/collectionSort';
-    import type { PageData } from './$types';
-    import { filters, collectionSort as sort } from '../../../stores/collection';
-    import type { Collection } from '$lib/data/types';
-	import { onMount } from 'svelte';
-	import MultiCollectionView from '$lib/component/ui/MultiCollectionView.svelte';
-    import { fade, fly } from 'svelte/transition';
-    import LoadingSpinner from '$lib/component/ui/LoadingSpinner.svelte';
-    import { selectedWallet } from "$lib/wallet";
-    import { getTokens } from "$lib/utils/indexer";
-    import { requestWalletPicker } from "../../../stores/walletPicker";
-    import { mineTabView, createWalletRequestGuard } from "$lib/utils/walletCollections";
-    import type { WalletQueryStatus } from "$lib/utils/walletCollections";
-    
-    export let data: PageData;
-    let collections: Collection[] = data.collections;
-    let filterCollections: Collection[] = [];
-    let displayCount = 0;
-    let cardsPerLoad = 0;
-    let textFilter = '';
-    let isMounted = false;
-    let activeTab = 'all';
-    let isLoading = false;
-    let wallet: any = null;
-    let userCollections: Collection[] = [];
-    let userCollectionsStatus: WalletQueryStatus = 'idle';
-    const walletRequests = createWalletRequestGuard();
+	import { onDestroy } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
+	import type { PageData } from './$types';
+	import {
+		findCollections,
+		INDEX_SORTS,
+		indexUrl,
+		readIndex,
+		SIZES,
+		type IndexSort,
+		type IndexState,
+		type SizeGroup
+	} from '$lib/market/collections';
+	import CollectionCard from '$lib/component/collection/CollectionCard.svelte';
+	import CollectionTable from '$lib/component/collection/CollectionTable.svelte';
+	import SizeScale from '$lib/component/collection/SizeScale.svelte';
+	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
 
-    // Load the collections the given wallet holds tokens in; a response for an older
-    // request or a wallet that is no longer selected is ignored
-    async function loadUserCollections(address: string) {
-        const ticket = walletRequests.begin(address);
-        userCollections = [];
-        userCollectionsStatus = 'loading';
-        try {
-            const userTokens = await getTokens({ owner: address, fetch, throwOnError: true });
-            if (!walletRequests.accepts(ticket, wallet?.address ?? null)) return;
-            userCollections = collections.filter((collection) => {
-                return userTokens.some((token) => token.contractId == collection.contractId);
-            });
-            userCollectionsStatus = 'loaded';
-        } catch (error) {
-            if (!walletRequests.accepts(ticket, wallet?.address ?? null)) return;
-            console.error('Error loading wallet collections:', error);
-            userCollectionsStatus = 'error';
-        }
-    }
+	/** How much of each group the page shows before one is chosen. */
+	const FIRST: Record<SizeGroup, number> = { sets: 20, small: 12, single: 12, other: 0 };
 
-    function retryUserCollections() {
-        if (wallet?.address) loadUserCollections(wallet.address);
-    }
+	let { data }: { data: PageData } = $props();
 
-    // Subscribe to wallet changes
-    selectedWallet.subscribe((value) => {
-        const previousAddress = wallet?.address ?? null;
-        wallet = value;
-        if (wallet?.address) {
-            if (wallet.address !== previousAddress || userCollectionsStatus === 'idle') {
-                loadUserCollections(wallet.address);
-            }
-        } else {
-            // Disconnected: drop any request still in flight
-            walletRequests.begin(null);
-            userCollections = [];
-            userCollectionsStatus = 'idle';
-        }
-    });
+	const index = $derived(readIndex($page.url.searchParams));
+	const entries = $derived(data.entries ?? []);
+	const found = $derived(findCollections(entries, index));
+	const groups = $derived(
+		(Object.keys(SIZES) as SizeGroup[]).map((id) => {
+			const all = found.filter((entry) => entry.group === id);
+			const whole = index.size === id || !!index.query.trim();
+			return { id, all, shown: whole ? all : all.slice(0, FIRST[id]) };
+		})
+	);
+	const counts = $derived(
+		Object.fromEntries(groups.map(({ id, all }) => [id, all.length])) as Record<SizeGroup, number>
+	);
+	const matching = $derived(index.size ? counts[index.size] : found.length);
+	const filtered = $derived(!!index.query.trim() || index.forSale);
+	const other = $derived(entries.filter((entry) => entry.group === 'other').length);
+	const number = (value: number) => value.toLocaleString('en-US');
 
-    $: mineView = mineTabView({ hasWallet: !!wallet, status: userCollectionsStatus, count: userCollections.length });
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let waiting: Partial<IndexState> = {};
+	onDestroy(() => clearTimeout(timer));
 
-    onMount(async () => {
-        isMounted = true;
-
-        // get viewport height
-        const viewHeight = Math.max(document.documentElement.clientHeight || 0, window.innerHeight || 0);
-        const viewWidth = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
-        displayCount = Math.ceil(viewHeight / 352) * Math.floor(viewWidth / 240) + 2;
-        cardsPerLoad = displayCount;
-    });
-
-    $: {
-        if (isMounted) {
-            if (activeTab === 'mine') {
-                filterCollections = userCollections;
-            } else if ($filters.mintable) {
-                filterCollections = collections.filter((c: Collection) => {
-                    if (c.globalState) {
-                        const launchStart = Number(c.globalState.find((gs) => gs.key === 'launchStart')?.value);
-                        const launchEnd = Number(c.globalState.find((gs) => gs.key === 'launchEnd')?.value);
-                        const totalMinted = Number(c.globalState.find((gs) => gs.key === 'totalMinted')?.value);
-                        const maxSupply = Number(c.globalState.find((gs) => gs.key === 'maxSupply')?.value);
-
-                        const currentTime = Math.floor(Date.now() / 1000);
-                        return (launchStart === 0 || currentTime >= launchStart) && (launchEnd === 0 || currentTime <= launchEnd) && totalMinted < maxSupply;
-                    }
-                    return false;
-                });
-            } else {
-                filterCollections = collections;
-            }
-
-            filterCollections = filterCollections.filter((c: Collection) => {
-                try {
-                    if (c.highforgeData) {
-                        return c.highforgeData.title.toLowerCase().includes(textFilter.toLowerCase());
-                    }
-                    return JSON.parse(c.firstToken?.metadata??"{}")?.name?.toLowerCase().includes(textFilter.toLowerCase());
-                } catch (e) {
-                    return {};
-                }
-            });
-
-            filterCollections = sortCollections(filterCollections, $sort.by, $sort.direction);
-            // displayCount = ($userPreferences.cleanGridView) ? 24 : 12;
-        }
-    }
-
-    function showMore() {
-        isLoading = true;
-        setTimeout(() => {
-            displayCount += cardsPerLoad;
-            isLoading = false;
-        }, 500); // Simulate loading delay
-    }
-
-    function handleCollectionClick() {
-        isLoading = true;
-        // Simulate navigation delay
-        setTimeout(() => {
-            isLoading = false;
-        }, 500);
-    }
-
-    let inputElement: HTMLInputElement;
-
+	// Typing waits for a pause. Another change in the meantime takes the typed text along.
+	function change(next: Partial<IndexState>, wait = 0) {
+		waiting = { ...waiting, ...next };
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			const url = indexUrl({ ...index, ...waiting });
+			waiting = {};
+			void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+		}, wait);
+	}
 </script>
-<div class="container mx-auto px-4 py-8">
-        <!-- Main Controls -->
-        <div class="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 lg:gap-4 md:mb-8">
-            <div class="grid grid-cols-3 gap-2 w-full md:flex md:w-auto md:gap-4">
-                <button
-                    class="{activeTab === 'all' ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
-                    on:click={() => { activeTab = 'all'; $filters.mintable = false; }}
-                >
-                    <i class="fas fa-th"></i>
-                    <span class="text-sm md:text-base text-center leading-tight break-words">All Collections</span>
-                </button>
-                <button
-                    class="{activeTab === 'mintable' ? 'bg-gradient-to-r from-green-500 to-green-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
-                    on:click={() => { activeTab = 'mintable'; $filters.mintable = true; }}
-                >
-                    <i class="fas fa-fire"></i>
-                    <span class="text-sm md:text-base text-center leading-tight break-words">Mintable</span>
-                </button>
-                <button
-                    class="{activeTab === 'mine' ? 'bg-gradient-to-r from-purple-500 to-purple-600 text-white' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'} min-w-0 px-2 py-2 md:px-6 md:py-2.5 rounded-xl shadow-sm transition duration-300 font-medium flex flex-col md:flex-row items-center gap-1 md:gap-2"
-                    on:click={() => { activeTab = 'mine'; $filters.mintable = false; }}
-                >
-                    <i class="fas fa-user"></i>
-                    <span class="text-sm md:text-base text-center leading-tight break-words">Mine</span>
-                </button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full lg:w-auto">
-                <label class="flex items-center gap-2 min-w-0">
-                    <span class="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Sort by</span>
-                    <select bind:value={$sort.by} class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm py-2.5 px-3 w-full min-w-0">
-                        <option value="Popularity">Popularity</option>
-                        <option value="Mint">Mint Date</option>
-                        <option value="Name">Name</option>
-                        <option value="Randomize">Randomize</option>
-                    </select>
-                </label>
-                <label class="flex items-center gap-2 min-w-0">
-                    <span class="text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Order</span>
-                    <select bind:value={$sort.direction} class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm py-2.5 px-3 w-full min-w-0">
-                        <option value="Descending">Descending</option>
-                        <option value="Ascending">Ascending</option>
-                    </select>
-                </label>
-            </div>
-        </div>
 
-        <!-- Search Bar -->
-        <div class="relative mb-8 mt-2 md:mt-0">
-            <div class="relative">
-                <input
-                    type="text"
-                    placeholder="Search collections..."
-                    bind:value={textFilter}
-                    bind:this={inputElement}
-                    class="w-full p-4 pl-12 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-300"
-                />
-                <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
-                {#if textFilter}
-                    <button
-                        class="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-                        on:click={() => { textFilter = ''; inputElement.focus(); }}
-                        aria-label="Clear search"
-                    >
-                        <i class="fas fa-times"></i>
-                    </button>
-                {/if}
-            </div>
-        </div>
-
-        <!-- Empty State -->
-        {#if isMounted && activeTab === 'mine' && mineView === 'connect'}
-            <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
-                <h2 class="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-4">Connect a wallet or watch an address to see your collections.</h2>
-                <button
-                    type="button"
-                    class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium"
-                    on:click|stopPropagation={requestWalletPicker}
-                >
-                    Connect wallet
-                </button>
-            </div>
-        {:else if isMounted && activeTab === 'mine' && mineView === 'loading'}
-            <div class="flex justify-center items-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm" role="status" aria-label="Loading your collections">
-                <LoadingSpinner />
-            </div>
-        {:else if isMounted && activeTab === 'mine' && mineView === 'error'}
-            <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
-                <div class="text-gray-700 dark:text-gray-300 mb-4">Could not load this wallet's collections.</div>
-                <button
-                    type="button"
-                    class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-6 py-2.5 rounded-xl shadow-sm transition duration-300 font-medium"
-                    on:click={retryUserCollections}
-                >
-                    Retry
-                </button>
-            </div>
-        {:else if isMounted && activeTab === 'mine' && mineView === 'empty'}
-            <div class="text-center py-16 px-4 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
-                <div class="text-gray-500 dark:text-gray-400">No collections found for this wallet.</div>
-            </div>
-        {:else if isMounted && filterCollections.length == 0}
-            <div class="text-center py-16 bg-white dark:bg-gray-800 rounded-xl shadow-sm">
-                <div class="text-gray-500 dark:text-gray-400 mb-4">Nothing to see here. Check back soon.</div>
-                <div class="w-full h-64 relative overflow-hidden rounded-lg">
-                    <svg width="100%" height="100%" viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
-                        <!-- Stars with animation -->
-                        <g id="stars">
-                            {#each Array(20) as _, i}
-                                <circle 
-                                    cx={Math.random() * 400} 
-                                    cy={Math.random() * 200} 
-                                    r="1" 
-                                    fill="white" 
-                                    opacity={Math.random()}
-                                >
-                                    <animate
-                                        attributeName="opacity"
-                                        values="0;1;0"
-                                        dur={2 + Math.random() * 3 + "s"}
-                                        repeatCount="indefinite"
-                                    />
-                                </circle>
-                            {/each}
-                        </g>
-
-                        <!-- Spaceship with improved animation -->
-                        <g id="spaceship">
-                            <animateTransform
-                                attributeName="transform"
-                                type="translate"
-                                from="-50 100"
-                                to="450 100"
-                                dur="8s"
-                                repeatCount="indefinite"
-                            />
-                            <path d="M200 140 L180 180 L220 180 Z" fill="#808080" />
-                            <rect x="190" y="100" width="20" height="50" fill="#A0A0A0" />
-                            <circle cx="200" cy="90" r="20" fill="#C0C0C0" />
-                            
-                            <!-- Flame with animation -->
-                            <path id="flame" d="M195 180 Q200 190 205 180 L200 200 Z" fill="orange">
-                                <animate
-                                    attributeName="opacity"
-                                    values="1;0.5;1"
-                                    dur="0.3s"
-                                    repeatCount="indefinite"
-                                />
-                            </path>
-                        </g>
-                    </svg>
-                </div>
-            </div>
-        {/if}
-
-        <!-- Collections Grid -->
-        <div class="flex flex-wrap gap-4 justify-center">
-            {#if isMounted}
-                {#each withEachKeys(filterCollections.slice(0, displayCount), (c) => c.contractId) as { item: collection, key } (key)}
-                    <div in:fade={{ duration: 300, delay: 100 }}>
-                        <MultiCollectionView viewType="grid" collections={[collection]} on:click={handleCollectionClick} />
-                    </div>
-                {/each}
-            {/if}
-        </div>
-
-        <!-- Loading Overlay -->
-        {#if isLoading}
-            <div class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50" transition:fade={{ duration: 200 }}>
-                <div in:fly="{{ y: 50, duration: 300 }}" out:fade="{{ duration: 200 }}" class="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-xl">
-                    <LoadingSpinner />
-                </div>
-            </div>
-        {/if}
-
-        <!-- Load More Button -->
-        {#if filterCollections.length > displayCount}
-            <div class="text-center mt-12">
-                <button
-                    class="bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-8 py-3 rounded-xl shadow-lg hover:shadow-xl transition duration-300 flex items-center gap-2 mx-auto"
-                    on:click={showMore}
-                >
-                    <i class="fas fa-plus"></i>
-                    Load More Collections
-                </button>
-            </div>
-        {/if}
+<div class="frame pt-5 sm:pt-7">
+	<h1
+		class="text-[1.875rem] font-normal leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]"
+	>
+		Collections
+	</h1>
+	{#if data.entries}
+		<p class="mt-1 max-w-2xl text-ink-2">
+			{number(entries.length - other)} collections of art on Voi, and {number(other)} that hold names
+			or badges.
+		</p>
+	{/if}
 </div>
+
+{#if !data.entries}
+	<div class="frame py-8"><LoadFailed what="The list of collections" /></div>
+{:else}
+	<section class="mt-4 bg-water py-6 lg:mt-5 lg:py-7" aria-label="Filters">
+		<div class="frame">
+			<SizeScale {counts} size={index.size} href={(size) => indexUrl({ ...index, size })} />
+			<div class="mt-4 grid grid-cols-2 items-end gap-4 lg:grid-cols-4 lg:gap-x-6">
+				<label class="block min-w-0 max-lg:col-span-2 lg:col-span-2">
+					<span class="mb-1.5 block text-sm">Name</span>
+					<input
+						type="search"
+						value={index.query}
+						oninput={(event) => change({ query: event.currentTarget.value }, 250)}
+						autocomplete="off"
+						class="field"
+					/>
+				</label>
+				<label class="block min-w-0">
+					<span class="mb-1.5 block text-sm">Order</span>
+					<select
+						value={index.sort}
+						onchange={(event) => change({ sort: event.currentTarget.value as IndexSort })}
+						class="field truncate pr-1"
+					>
+						{#each Object.entries(INDEX_SORTS) as [value, label] (value)}
+							<option {value}>{label}</option>
+						{/each}
+					</select>
+				</label>
+				<label class="flex h-11 min-w-0 cursor-pointer items-center gap-3">
+					<input
+						type="checkbox"
+						checked={index.forSale}
+						onchange={(event) => change({ forSale: event.currentTarget.checked })}
+						class="h-5 w-5 shrink-0 rounded-none border-ink-2 bg-ground text-magenta focus:ring-0 focus:ring-offset-0"
+					/>
+					For sale only
+				</label>
+			</div>
+		</div>
+	</section>
+
+	<div class="frame pb-12 pt-4 lg:pb-16">
+		<div class="flex min-h-[44px] flex-wrap items-center gap-x-5">
+			<p role="status" class="tabular-nums">
+				{number(matching)}
+				{matching === 1 ? 'collection' : 'collections'}{filtered ? ' found' : ''}
+			</p>
+			{#if filtered}
+				<button type="button" class="action" onclick={() => change({ query: '', forSale: false })}>
+					Clear filters
+				</button>
+			{/if}
+		</div>
+
+		{#if !matching}
+			<div class="mt-3 max-w-xl border border-dashed border-ink-2 px-5 py-6">
+				<p class="text-lg">No collection matches.</p>
+				{#if index.size && found.length}
+					<p class="mt-1 text-ink-2">
+						There {found.length === 1 ? 'is one' : `are ${number(found.length)}`} in another size.
+						<a href={indexUrl({ ...index, size: null })} class="action">Look in all sizes</a>
+					</p>
+				{:else}
+					<p class="mt-1 text-ink-2">Try a shorter word.</p>
+				{/if}
+			</div>
+		{/if}
+
+		{#each groups as { id, all, shown } (id)}
+			{#if all.length && (!index.size || index.size === id)}
+				<section
+					aria-labelledby="group-{id}"
+					class="mt-3 lg:mt-5 [&+section]:mt-12 lg:[&+section]:mt-16"
+				>
+					<h2 id="group-{id}" class="heading mb-4">{SIZES[id]}</h2>
+					{#if id === 'other'}
+						<p class="-mt-2 mb-4 max-w-2xl text-ink-2">
+							{number(all.length)}
+							{all.length === 1 ? 'collection holds' : 'collections hold'} enVoi names, achievement badges
+							or locked balances instead of art.
+						</p>
+					{/if}
+					{#if shown.length}
+						{#if id === 'sets' || id === 'other'}
+							<CollectionTable
+								rows={shown}
+								sort={index.sort}
+								sortHref={(sort) => indexUrl({ ...index, sort })}
+								label={SIZES[id]}
+							/>
+						{:else}
+							<ul
+								class="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:gap-x-6 lg:gap-y-9 xl:grid-cols-6"
+							>
+								{#each shown as entry (entry.contractId)}
+									<li class="min-w-0"><CollectionCard {entry} /></li>
+								{/each}
+							</ul>
+						{/if}
+					{/if}
+					{#if shown.length < all.length}
+						<a href={indexUrl({ ...index, size: id })} class="action {shown.length ? 'mt-5' : ''}">
+							{#if id === 'other'}
+								Show them
+							{:else if id === 'single'}
+								All {number(all.length)} single works
+							{:else}
+								All {number(all.length)} with {SIZES[id]}
+							{/if}
+						</a>
+					{/if}
+				</section>
+			{/if}
+		{/each}
+	</div>
+{/if}
