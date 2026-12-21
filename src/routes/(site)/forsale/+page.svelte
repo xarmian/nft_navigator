@@ -94,7 +94,8 @@
 	afterNavigate(({ to, type }) => {
 		if (type === 'enter' || !to) return;
 		clearTimeout(urlTimer);
-		filters = readFilters(to.url.searchParams);
+		// After Back, `to` holds the address from before the filters changed. The browser has the real one.
+		filters = readFilters(new URLSearchParams(location.search));
 		budgetText = typedBudget(filters.max);
 		shown = $page.state.shown ?? BATCH;
 	});
