@@ -3,6 +3,7 @@
 	import { supabaseImageUrl } from '$lib/data/constants';
 	import type { NMessage } from '$lib/data/types';
 	import { refusal } from '$lib/market/lounge';
+	import { readPoll } from '$lib/utils/loungeText';
 	import { shortAddress } from '$lib/market/piece';
 	import { when } from '$lib/market/when';
 	import Art from '$lib/component/piece/Art.svelte';
@@ -36,6 +37,7 @@
 	let picture = $state('');
 	let pictureOpen = $state(false);
 
+	const poll = $derived(readPoll(message.poll));
 	const seconds = (time: string) => Date.parse(time) / 1000;
 
 	$effect(() => {
@@ -143,8 +145,8 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if message.poll}
-			<Poll {message} poll={message.poll} {now} holder={canAnswer} {signedIn} />
+		{#if poll}
+			<Poll {message} {poll} {now} holder={canAnswer} {signedIn} />
 		{/if}
 
 		<div class="mt-1 flex flex-wrap items-center gap-x-5">

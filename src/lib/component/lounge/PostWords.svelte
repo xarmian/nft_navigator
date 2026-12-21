@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Markdown from 'svelte-markdown';
+	import { readPost } from '$lib/utils/loungeText';
+	import PostCode from './PostCode.svelte';
 	import PostHeading from './PostHeading.svelte';
 	import PostHtml from './PostHtml.svelte';
 	import PostLink from './PostLink.svelte';
@@ -8,16 +10,22 @@
 	let { source }: { source: string } = $props();
 
 	const renderers = {
+		code: PostCode,
 		heading: PostHeading,
 		html: PostHtml,
 		image: PostPicture,
 		link: PostLink
 	};
+	const parts = $derived(readPost(source));
 </script>
 
-<div class="words max-w-[68ch] break-words">
-	<!-- The types of this package only know class components. -->
-	<Markdown {source} renderers={renderers as never} />
+<div class="words max-w-[68ch] [overflow-wrap:anywhere]">
+	{#if parts}
+		<!-- The types of this package only know class components. -->
+		<Markdown source={parts as never} renderers={renderers as never} />
+	{:else}
+		<p class="whitespace-pre-line">{source}</p>
+	{/if}
 </div>
 
 <style>

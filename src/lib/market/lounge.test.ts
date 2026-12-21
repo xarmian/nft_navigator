@@ -14,31 +14,6 @@ test('an address opens one lounge, a feed or nothing', () => {
 	}
 });
 
-test('a link in a post cannot run a script', () => {
-	assert.equal(lounge.safeLink('https://voi.network/a'), 'https://voi.network/a');
-	assert.equal(lounge.safeLink('http://voi.network'), 'http://voi.network/');
-	assert.equal(lounge.safeLink('/collection/5'), '/collection/5');
-	assert.equal(lounge.safeLink('mailto:a@b.test'), 'mailto:a@b.test');
-	for (const href of [
-		'javascript:alert(1)',
-		' JavaScript:alert(1)',
-		'java\nscript:alert(1)',
-		'data:text/html,x',
-		'vbscript:x',
-		'//evil.test',
-		'/\\evil.test',
-		'blob:https://a.test/x',
-		'#a',
-		'',
-		null
-	]) {
-		assert.equal(lounge.safeLink(href), null, String(href));
-	}
-	assert.equal(lounge.safeImage('mailto:a@b.test'), null);
-	assert.equal(lounge.safeImage('/a.png'), null);
-	assert.equal(lounge.safeImage('https://a.test/a.png'), 'https://a.test/a.png');
-});
-
 test('a poll shows shares, and winners only once it is over', () => {
 	const poll: IPoll = {
 		options: { 0: 'Yes', 1: 'No', 2: 'Maybe' },

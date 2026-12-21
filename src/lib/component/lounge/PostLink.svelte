@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { safeLink } from '$lib/market/lounge';
+	import { safeLink } from '$lib/utils/loungeText';
 
 	let { href = '', children }: { href?: string; children?: Snippet } = $props();
 

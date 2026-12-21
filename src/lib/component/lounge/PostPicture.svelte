@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { safeImage } from '$lib/market/lounge';
+	import { safeImage } from '$lib/utils/loungeText';
 
 	let { href = '', text = '' }: { href?: string; text?: string } = $props();
 

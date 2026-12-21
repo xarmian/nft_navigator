@@ -23,28 +23,6 @@ export function readFeed(path: string): Feed {
 	return Number.isSafeInteger(contractId) ? { kind: 'collection', contractId } : null;
 }
 
-/**
- * Where a link in a post may lead: a web page, a mail address or a page of this site. Anything
- * else, such as a script, is shown as plain words.
- */
-export function safeLink(href: unknown): string | null {
-	if (typeof href !== 'string') return null;
-	const text = href.trim();
-	if (/^\/(?![/\\])[^\s\\]*$/.test(text)) return text;
-	if (!/^(https?:\/\/|mailto:)/i.test(text)) return null;
-	try {
-		return new URL(text).href;
-	} catch {
-		return null;
-	}
-}
-
-/** Pictures come from web addresses only. */
-export function safeImage(href: unknown): string | null {
-	const link = safeLink(href);
-	return link && /^https?:/.test(link) ? link : null;
-}
-
 export type PollView = {
 	options: { index: number; label: string; votes: number; share: number; wins: boolean }[];
 	total: number;
