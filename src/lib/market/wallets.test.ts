@@ -192,6 +192,8 @@ test('a profile cannot put anything but a web address in a link', () => {
 	assert.equal(wallets.webUrl('javascript:alert(1)'), null);
 	assert.equal(wallets.webUrl('https://voi.network'), 'https://voi.network/');
 	assert.equal(wallets.webUrl('https://'), null);
+	assert.equal(wallets.webUrl({} as never), null);
+	assert.equal(wallets.profileHandle({} as never), '');
 	assert.equal(wallets.profileHandle('https://x.com/corn/'), 'corn');
 	assert.equal(wallets.profileHandle('@corn'), 'corn');
 	assert.equal(wallets.profileHandle('corn/../x'), '');

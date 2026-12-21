@@ -2,6 +2,12 @@
 	import { requestWalletPicker } from '../../../stores/walletPicker';
 	import { PRIMARY } from '$lib/component/token/buttons';
 
+	function openPicker(event: MouseEvent) {
+		// The picker closes on a click outside it, and this one would count.
+		event.stopPropagation();
+		requestWalletPicker();
+	}
+
 	const parts = [
 		['Holdings', 'Every piece in the wallet, by collection. Send one, or several at once.'],
 		['For sale', 'What the wallet has listed, and for how much.'],
@@ -21,7 +27,7 @@
 			Connect a wallet to see what it holds. Looking does not move anything. Your wallet asks you
 			before every transaction.
 		</p>
-		<button type="button" class="{PRIMARY} mt-6 max-sm:w-full" onclick={requestWalletPicker}
+		<button type="button" class="{PRIMARY} mt-6 max-sm:w-full" onclick={openPicker}
 			>Connect a wallet</button
 		>
 		<p class="mt-5 max-w-md text-ink-2">

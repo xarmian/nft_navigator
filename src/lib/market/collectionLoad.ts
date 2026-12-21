@@ -15,7 +15,13 @@ import { mergeTokenIdMatch, parseTokenNumberQuery } from '$lib/utils/tokenNumber
 import algosdk from 'algosdk';
 import { unitReader } from './load';
 import { pieceFromListing, pieceFromToken, pieceKey, type Piece } from './piece';
-import { collectionSale, PAGE_SIZE, type CollectionSale, type PieceQuery } from './collections';
+import {
+	belongsInView,
+	collectionSale,
+	PAGE_SIZE,
+	type CollectionSale,
+	type PieceQuery
+} from './collections';
 
 type Fetch = typeof fetch;
 
@@ -130,11 +136,7 @@ export async function loadPieces(
 					limit: '1'
 				})
 	]);
-	const match = (byNumber?.tokens ?? []).filter(
-		(token) =>
-			(query.show !== 'mine' || token.owner === owner) &&
-			(query.show !== 'burned' || isBurnedToken(token))
-	);
+	const match = (byNumber?.tokens ?? []).filter((token) => belongsInView(token, query.show, owner));
 	const tokens = mergeTokenIdMatch(match, body.tokens, number);
 	return {
 		pieces: tokens.map((token) => toPiece(token, contractId)),

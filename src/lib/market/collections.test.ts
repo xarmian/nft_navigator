@@ -312,3 +312,15 @@ test('the server only asks known hosts about a picture', async () => {
 	const whole = (async () => new Response('x', { status: 200 })) as unknown as typeof fetch;
 	assert.equal(await pictureRatio(whole, 'https://prod.cdn.highforge.io/m/1/b.png'), null);
 });
+
+test('a creator profile with values that are no text gives no links', () => {
+	assert.deepEqual(c.creatorLinks({ url: {}, 'com.twitter': 7, 'com.github': [] } as never), []);
+});
+
+test('a number finds a burned piece only among the burned ones', () => {
+	assert.equal(c.belongsInView({ isBurned: true, owner: 'A' }, 'all'), false);
+	assert.equal(c.belongsInView({ isBurned: 'true', owner: 'A' }, 'burned'), true);
+	assert.equal(c.belongsInView({ isBurned: false, owner: 'A' }, 'burned'), false);
+	assert.equal(c.belongsInView({ isBurned: false, owner: 'A' }, 'mine', 'A'), true);
+	assert.equal(c.belongsInView({ isBurned: false, owner: 'A' }, 'mine', 'B'), false);
+});

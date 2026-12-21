@@ -2,7 +2,8 @@ import type { ICollection, ISale, ITransfer } from '$lib/utils/mimir';
 import type { CollectionRow, Piece } from './piece';
 import type { Unit } from './price';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isArt, isNameToken, pieceKey, topCollections } from './piece.ts';
+import { holderCount, isArt, isNameToken, pieceKey, topCollections } from './piece.ts';
+export { holderCount };
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { parseMetadataObject } from '../utils/collectionSort.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
@@ -56,14 +57,6 @@ function isRegistry(collection: ICollection): boolean {
 		isNameToken({ contractId, name: typeof name === 'string' ? name : '' }) ||
 		stateNumber(collection.globalState, 'achievement_token') === 1
 	);
-}
-
-/** Burned pieces sit at an address nobody holds, and the indexer counts it as one more holder. */
-export function holderCount(
-	collection: Pick<ICollection, 'uniqueOwners' | 'burnedSupply'>
-): number {
-	const owners = Number(collection.uniqueOwners) || 0;
-	return Number(collection.burnedSupply) > 0 ? Math.max(0, owners - 1) : owners;
 }
 
 function groupOf(pieces: number): SizeGroup {
@@ -273,10 +266,13 @@ export function mintingNow(state: State, now: number): Minting | null {
 
 export type OutsideLink = { label: string; href: string };
 
+/** A value of a profile, which can be anything, when it is text. */
+const written = (value: unknown) => (typeof value === 'string' ? value : '');
+
 /** Links a creator added to their enVoi name. The values are free text, so they are checked. */
 export function creatorLinks(metadata: Record<string, string | undefined> | undefined) {
 	const links: OutsideLink[] = [];
-	const site = metadata?.url?.trim() ?? '';
+	const site = written(metadata?.url).trim();
 	try {
 		const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(site) ? site : `https://${site}`);
 		if (/^https?:$/.test(url.protocol) && url.hostname.includes('.')) {
@@ -286,7 +282,7 @@ export function creatorLinks(metadata: Record<string, string | undefined> | unde
 		// Not an address.
 	}
 	const handle = (value: string | undefined, host: RegExp) => {
-		const name = (value ?? '').trim().replace(host, '').replace(/^@/, '').replace(/\/$/, '');
+		const name = written(value).trim().replace(host, '').replace(/^@/, '').replace(/\/$/, '');
 		return /^[\w-]{1,40}$/.test(name) ? name : null;
 	};
 	const x = handle(metadata?.['com.twitter'], /^(https?:\/\/)?(www\.)?(twitter|x)\.com\//i);
@@ -316,6 +312,16 @@ export function artistLinks(metadata: Record<string, unknown>): OutsideLink[] {
 		}
 	}
 	return [...links.values()];
+}
+
+/** Whether a piece that was looked up by its number belongs in the view it was searched from. */
+export function belongsInView(
+	token: { isBurned: unknown; owner: string },
+	show: string,
+	owner?: string
+): boolean {
+	if ((show === 'burned') !== (String(token.isBurned) === 'true')) return false;
+	return show !== 'mine' || token.owner === owner;
 }
 
 // ---- Holders ----

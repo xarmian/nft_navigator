@@ -170,6 +170,8 @@ test('top collections count supply sent as strings and read the lowest VOI price
 		piece(1, '3', { price: 1, unit: { symbol: 'VIA', decimals: 6 } })
 	];
 	const rows = pieces.topCollections(collections, listed, 5);
+	// The indexer counts the address that burned pieces go to as an owner.
+	assert.equal(rows.find((row) => row.contractId === 1)?.holders, 2);
 	assert.deepEqual(
 		rows.map((r: CollectionRow) => [r.name, r.pieces, r.forSale, r.from]),
 		[

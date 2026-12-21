@@ -43,7 +43,7 @@
 	const profile = $derived(token.metadata?.envoiName ? token.metadata.envoiMetadata : undefined);
 	const facts = $derived(
 		Object.entries(profile ?? {}).flatMap(([key, value]) => {
-			if (!value || key === 'avatar') return [];
+			if (!value || typeof value !== 'string' || key === 'avatar') return [];
 			if (key === 'com.twitter' || key === 'com.github') {
 				const handle = profileHandle(value);
 				const site = key === 'com.twitter' ? 'https://x.com/' : 'https://github.com/';

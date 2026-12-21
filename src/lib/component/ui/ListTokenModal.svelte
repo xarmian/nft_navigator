@@ -411,8 +411,10 @@
 	/>
 	{#if sendingView === "presend"}
 		<TxPiece {token} collection={listing?.collection?.name ?? ''} large>
-			{#if listing && listingCurrency}
-				<p class="mt-1 tabular-nums">For sale at {priceText(listing.price, listingCurrency)}</p>
+			{#if listing}
+				{#await getCurrency(Number(listing.currency)) then currency}
+					{#if currency}<p class="mt-1 tabular-nums">For sale at {priceText(listing.price, currency)}</p>{/if}
+				{/await}
 			{/if}
 		</TxPiece>
 		<label class="mb-5 mt-6 block">

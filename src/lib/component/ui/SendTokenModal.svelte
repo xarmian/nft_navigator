@@ -599,11 +599,16 @@
 {/snippet}
 
 {#snippet recipient()}
-	{#if !isIndividualMode && transferTo !== zeroAddress}
+	{#if type == 'approve' && transferTo === zeroAddress}
+		<p class="mt-4">Nobody else may move this piece.</p>
+	{:else if !isIndividualMode && type != 'revoke'}
 		<div class="mt-4">
 			<p class="text-sm text-ink-2">{type == 'send' ? 'To' : 'May move it'}</p>
 			{#if transferToNFD.length > 0}<p class="text-lg font-medium">{transferToNFD}</p>{/if}
 			<p class="break-all">{transferTo}</p>
+			{#if transferTo === zeroAddress}
+				<p class="mt-2 font-medium text-bad">This is the zero address. Nobody can open it, so what goes there is lost.</p>
+			{/if}
 		</div>
 	{/if}
 {/snippet}
@@ -750,7 +755,7 @@
 		<div class={FOOT}>
 			<button type="button" on:click={handleReset(true)} disabled={inFlight} class={SECONDARY}>Back</button>
 			<button type="button" on:click={() => sendToken()} disabled={inFlight} class={PRIMARY}>
-				{type == 'send' ? (tokens.length > 1 ? `Send ${tokens.length} pieces` : 'Send') : 'Give permission'}
+				{type == 'send' ? (tokens.length > 1 ? `Send ${tokens.length} pieces` : 'Send') : transferTo === zeroAddress ? 'Remove the permission' : 'Give permission'}
 			</button>
 		</div>
 	{:else if sendingView === "sending"}

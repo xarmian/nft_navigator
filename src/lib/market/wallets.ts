@@ -294,8 +294,8 @@ export function tokenPiece(
 }
 
 /** Only web addresses may become links. Anything else a wallet has written is plain text. */
-export function webUrl(value: string | null | undefined): string | null {
-	const text = (value ?? '').trim();
+export function webUrl(value: unknown): string | null {
+	const text = typeof value === 'string' ? value.trim() : '';
 	if (!/^https?:\/\//i.test(text)) return null;
 	try {
 		return new URL(text).href;
@@ -305,8 +305,8 @@ export function webUrl(value: string | null | undefined): string | null {
 }
 
 /** A handle from what people write in a profile: a handle, a handle with @, or a full address. */
-export function profileHandle(value: string | null | undefined): string {
-	const text = (value ?? '')
+export function profileHandle(value: unknown): string {
+	const text = (typeof value === 'string' ? value : '')
 		.trim()
 		.replace(/[?#].*$/, '')
 		.replace(/\/+$/, '');

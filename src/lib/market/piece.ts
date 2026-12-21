@@ -176,6 +176,14 @@ function count(value: string | number | null | undefined): number {
 }
 
 /** Collections with the most holders, with what is for sale in each. */
+/** Burned pieces sit at an address nobody holds, and the indexer counts it as one more holder. */
+export function holderCount(
+	collection: Pick<ICollection, 'uniqueOwners' | 'burnedSupply'>
+): number {
+	const owners = Number(collection.uniqueOwners) || 0;
+	return Number(collection.burnedSupply) > 0 ? Math.max(0, owners - 1) : owners;
+}
+
 export function topCollections(
 	collections: ICollection[],
 	listed: Piece[] | null,
@@ -183,7 +191,7 @@ export function topCollections(
 ): CollectionRow[] {
 	return collections
 		.filter((c) => c.firstToken && !isHidden(Number(c.contractId)))
-		.sort((a, b) => count(b.uniqueOwners) - count(a.uniqueOwners))
+		.sort((a, b) => holderCount(b) - holderCount(a))
 		.slice(0, limit)
 		.map((c) => {
 			const contractId = Number(c.contractId);
@@ -195,7 +203,7 @@ export function topCollections(
 				name: collectionName(c, text(first.name), contractId),
 				image: text(c.imageUrl) || text(first.image),
 				pieces: count(c.totalSupply) - count(c.burnedSupply),
-				holders: count(c.uniqueOwners),
+				holders: holderCount(c),
 				forSale: sale ? sale.length : null,
 				from: prices.length ? Math.min(...prices) : null
 			};
