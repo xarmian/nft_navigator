@@ -46,6 +46,10 @@ test('posts and comments are both shown through LoungeText, which shows tags as 
 	const message = read('../../routes/(site)/lounge/[...cid]/Message.svelte');
 	assert.equal(message.match(/<LoungeText\b/g)?.length, 2);
 	assert.doesNotMatch(message, /svelte-markdown|@html/);
-	assert.match(read('../component/lounge/LoungeText.svelte'), /html: LoungeHtml/);
+	const text = read('../component/lounge/LoungeText.svelte');
+	assert.match(text, /{ html: LoungeHtml, image: LoungeImage, link: LoungeLink }/);
+	assert.match(text, /<Markdown {source} renderers={renderers\b/);
+	assert.match(read('../component/lounge/LoungeLink.svelte'), /safeLink\(href\)/);
+	assert.match(read('../component/lounge/LoungeImage.svelte'), /safeImage\(href\)/);
 	assert.doesNotMatch(read('../component/lounge/LoungeHtml.svelte'), /@html/);
 });
