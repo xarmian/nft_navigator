@@ -59,13 +59,17 @@ test('a post that is very long or deeply nested is shown as it was typed', () =>
 });
 
 test('a table that would grow huge is shown as it was typed, and quickly', () => {
-	const table = (columns: number, rows: number) =>
-		`|${'a|'.repeat(columns)}\n|${'-|'.repeat(columns)}\n${'a\n'.repeat(rows)}`;
-	assert.equal(readPost(table(4, 30))?.[0].type, 'table');
 	const start = performance.now();
-	for (const columns of [20, 50, 100, 300, 500, 900]) {
-		assert.equal(readPost(table(columns, 2000).slice(0, 4000)), null, String(columns));
-		assert.equal(readPost(table(columns, 2000).slice(1, 4000)), null, String(columns));
+	// Every kind of line end that the parser knows.
+	for (const end of ['\n', '\r\n', '\r']) {
+		const table = (columns: number, rows: number) =>
+			`|${'a|'.repeat(columns)}${end}|${'-|'.repeat(columns)}${end}${`a${end}`.repeat(rows)}`;
+		assert.equal(readPost(table(4, 30))?.[0].type, 'table');
+		for (const columns of [20, 50, 100, 300, 500, 900]) {
+			const shown = `${columns} columns, ${JSON.stringify(end)}`;
+			assert.ok(readPost(table(columns, 2000).slice(0, 4000)) === null, shown);
+			assert.ok(readPost(table(columns, 2000).slice(1, 4000)) === null, shown);
+		}
 	}
 	assert.ok(performance.now() - start < 1000);
 });
