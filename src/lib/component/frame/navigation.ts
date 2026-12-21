@@ -13,9 +13,7 @@ export const PHONE_PLACES = [EXPLORE, COLLECTIONS, FOR_SALE, LOUNGE, YOU];
 export const FOOTER_PLACES: Place[] = [
 	{ label: 'About ARC-72', href: '/blog/arc72' },
 	ACTIVITY,
-	{ label: 'Random sales tool', href: '/tools/randomSales' },
-	{ label: 'Randomizer tool', href: '/tools/randomizer' },
-	{ label: 'Wheel tool', href: '/tools/wheel' }
+	{ label: 'Tools', href: '/tools' }
 ];
 
 /** True when the page belongs to this place, including the pages below it. */
