@@ -8,10 +8,9 @@
     import EmojiPicker from "svelte-emoji-picker";
 	import { onDestroy, onMount } from "svelte";
     import type { IPoll, NMessage } from "$lib/data/types";
-    import Markdown from 'svelte-markdown';
+    import LoungeText from '$lib/component/lounge/LoungeText.svelte';
     import { getImageUrl } from '$lib/utils/functions';
     import { supabaseImageUrl } from '$lib/data/constants';
-    import ExternalLink from '$lib/component/ExternalLink.svelte';
 	import { showConfetti } from '../../../../stores/collection';
 	import { toast } from '@zerodevx/svelte-toast';
     import ImageModal from '$lib/component/ui/ImageModal.svelte';
@@ -241,7 +240,7 @@
 
                 <!-- Message Content -->
                 <div class="prose prose-sm dark:prose-invert max-w-none">
-                    <Markdown source={message.message} renderers={{ link: ExternalLink }} />
+                    <LoungeText source={message.message} />
                     {#if message.images}
                         <div class="grid gap-2 mt-4 grid-cols-3">
                             {#each message.images as image}
@@ -388,7 +387,7 @@
                                             </span>
                                         </div>
                                         <div class="prose prose-sm dark:prose-invert max-w-none mb-3">
-                                            <Markdown source={comment.comment} renderers={{ link: ExternalLink }} />
+                                            <LoungeText source={comment.comment} />
                                         </div>
                                         <Reactions comment={comment} message={message} />
                                     </div>
