@@ -13,6 +13,10 @@
 		small?: boolean;
 		/** Center the picture on a mat of pale water, for a slot larger than most art. */
 		mat?: boolean;
+		/** Center the picture in a slot of another shape. */
+		center?: boolean;
+		/** The piece this shows. The same piece on the next page grows out of this picture. */
+		name?: string;
 	};
 
 	let {
@@ -21,7 +25,9 @@
 		width,
 		eager = false,
 		small = false,
-		mat = false
+		mat = false,
+		center = false,
+		name
 	}: Props = $props();
 
 	const sources = $derived(artSources({ image, metadataURI }, width));
@@ -53,7 +59,7 @@
 </script>
 
 <!-- The caption or row next to the picture names it, so it has no text of its own. -->
-<span class="relative block h-full w-full">
+<span class="relative block h-full w-full" data-piece={name}>
 	{#if src}
 		{#key src}
 			<img
@@ -64,7 +70,7 @@
 				use:catchUp
 				onload={() => (loaded = true)}
 				onerror={(event) => failed(event.currentTarget as HTMLImageElement)}
-				class="absolute inset-0 h-full w-full object-contain {small || mat
+				class="absolute inset-0 h-full w-full object-contain {small || mat || center
 					? 'object-center'
 					: 'object-left-bottom'}"
 				class:bg-water={!loaded || mat}
