@@ -9,9 +9,11 @@
 		onselect?: (max: number | null) => void;
 		/** Nothing is marked as chosen, for a scale that only leads elsewhere. */
 		plain?: boolean;
+		/** Lower on a phone, for a page that starts with it. */
+		compact?: boolean;
 	};
 
-	let { counts, max, href, onselect, plain = false }: Props = $props();
+	let { counts, max, href, onselect, plain = false, compact = false }: Props = $props();
 
 	const steps: (number | null)[] = [...BUDGET_STOPS, null];
 	const reach = $derived(max === null ? 0 : budgetPosition(max) * 100);
@@ -36,7 +38,9 @@
 					onclick={(event) => onclick(event, step)}
 					aria-current={!plain && step === max ? 'true' : undefined}
 					data-sveltekit-noscroll={onselect ? '' : undefined}
-					class="step group flex min-h-[60px] flex-col items-end border-r border-ink pb-1 pr-1.5 pt-2 text-right text-ink hover:text-magenta aria-[current]:text-magenta"
+					class="step group flex min-h-[60px] flex-col items-end border-r border-ink pb-1 pr-1.5 pt-2 text-right text-ink hover:text-magenta aria-[current]:text-magenta {compact
+						? 'max-sm:min-h-[44px] max-sm:pb-0 max-sm:pt-1 max-sm:leading-5'
+						: ''}"
 				>
 					<span
 						class="text-[0.9375rem] font-medium tabular-nums group-hover:underline group-aria-[current]:font-bold sm:text-lg"

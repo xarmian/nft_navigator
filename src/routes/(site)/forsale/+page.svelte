@@ -3,7 +3,7 @@
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/stores';
 	import type { PageData } from './$types';
-	import { BUDGET_STOPS, countWithin, formatPrice, parseBudget } from '$lib/market/price';
+	import { BUDGET_STOPS, countWithin, parseBudget } from '$lib/market/price';
 	import {
 		NO_FILTERS,
 		SALE_SORTS,
@@ -17,6 +17,7 @@
 	import PieceCard from '$lib/component/piece/PieceCard.svelte';
 	import BudgetScale from '$lib/component/market/BudgetScale.svelte';
 	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
+	import Price from '$lib/component/market/Price.svelte';
 
 	const BATCH = 48;
 
@@ -44,6 +45,10 @@
 			.reduce<number | null>((low, p) => Math.min(low ?? Infinity, p.price ?? Infinity), null)
 	);
 	const budgetError = $derived(budgetText.trim() !== '' && parseBudget(budgetText) === null);
+	/** On a phone the filters under the budget are folded away, so the pieces start higher. */
+	let unfolded = $state(false);
+	// One that is on stays in view, and so does the one in use, which can be turned off while typing.
+	const fold = (on: boolean) => (on || unfolded ? '' : 'max-sm:[&:not(:focus-within)]:hidden');
 	const number = (value: number) => value.toLocaleString('en-US');
 
 	function typedBudget(max: number | null): string {
@@ -119,17 +124,45 @@
 		<a href="/collection" class="action">See the collections</a>
 	</div>
 {:else}
-	<section class="mt-4 bg-water py-6 lg:mt-5 lg:py-7" aria-label="Filters">
+	<section class="mt-4 bg-water py-6 max-sm:pb-3 max-sm:pt-1 lg:mt-5 lg:py-7" aria-label="Filters">
 		<div class="frame">
-			<h2 class="mb-2.5 font-medium">Most you want to spend, in VOI</h2>
+			<div class="flex items-center justify-between gap-4 sm:mb-2.5">
+				<h2 class="font-medium">
+					<span class="sm:hidden">Budget in VOI</span>
+					<span class="max-sm:hidden">Most you want to spend, in VOI</span>
+				</h2>
+				<button
+					type="button"
+					class="action sm:hidden"
+					aria-expanded={unfolded}
+					aria-controls="more-filters"
+					onclick={() => (unfolded = !unfolded)}
+				>
+					Filter and order
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						aria-hidden="true"
+						class={unfolded ? 'rotate-180' : ''}><path d="m5 9 7 7 7-7" /></svg
+					>
+				</button>
+			</div>
 			<BudgetScale
+				compact
 				{counts}
 				max={filters.max}
 				href={(max) => saleUrl({ ...filters, max })}
 				onselect={pickBudget}
 			/>
-			<div class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-x-6">
-				<label class="block min-w-0">
+			<div
+				id="more-filters"
+				class="grid grid-cols-2 gap-4 max-sm:gap-y-0 max-sm:[&>*]:mt-3 sm:mt-4 lg:grid-cols-4 lg:gap-x-6"
+			>
+				<label class="block min-w-0 {fold(budgetText.trim() !== '')}">
 					<span class="mb-1.5 block text-sm">Another amount</span>
 					<span class="relative block">
 						<input
@@ -153,7 +186,7 @@
 						</span>
 					{/if}
 				</label>
-				<label class="block min-w-0">
+				<label class="block min-w-0 {fold(filters.query.trim() !== '')}">
 					<span class="mb-1.5 block text-sm">Name or trait</span>
 					<input
 						type="search"
@@ -163,7 +196,7 @@
 						class="field"
 					/>
 				</label>
-				<label class="block min-w-0">
+				<label class="block min-w-0 {fold(filters.collection !== null)}">
 					<span class="mb-1.5 block text-sm">Collection</span>
 					<select
 						value={filters.collection === null ? '' : String(filters.collection)}
@@ -180,7 +213,7 @@
 						{/each}
 					</select>
 				</label>
-				<label class="block min-w-0">
+				<label class="block min-w-0 {fold(filters.sort !== 'newest')}">
 					<span class="mb-1.5 block text-sm">Order</span>
 					<select
 						value={filters.sort}
@@ -196,7 +229,7 @@
 		</div>
 	</section>
 
-	<section class="frame pb-12 pt-4 lg:pb-16" aria-label="Pieces">
+	<section class="frame pb-12 pt-4 max-sm:pt-1 lg:pb-16" aria-label="Pieces">
 		<div class="flex min-h-[44px] flex-wrap items-center gap-x-5">
 			<p role="status" class="tabular-nums">
 				{#if isFiltered(filters)}
@@ -213,7 +246,7 @@
 		{#if matching.length}
 			<ul
 				bind:this={grid}
-				class="mt-3 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:gap-x-6 lg:gap-y-9 xl:grid-cols-6"
+				class="mt-3 grid grid-cols-2 gap-x-4 max-sm:mt-1 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:gap-x-6 lg:gap-y-9 xl:grid-cols-6"
 			>
 				{#each visible as piece, index (piece.contractId + '_' + piece.tokenId)}
 					<li class="min-w-0"><PieceCard {piece} eager={index < 6} /></li>
@@ -233,7 +266,7 @@
 				<p class="mt-1 text-ink-2">
 					{#if filters.max !== null && cheapest !== null}
 						Without the budget there {anyPrice.length === 1 ? 'is' : 'are'}
-						{number(anyPrice.length)}, from {formatPrice(cheapest)}.
+						{number(anyPrice.length)}, from <Price atomic={cheapest} />.
 						<button type="button" class="action" onclick={() => pickBudget(null)}
 							>Show {anyPrice.length === 1 ? 'it' : 'them'}</button
 						>
