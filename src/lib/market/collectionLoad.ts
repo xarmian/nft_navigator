@@ -174,6 +174,22 @@ export async function loadAllTokens(
 	return [...tokens.values()];
 }
 
+/** The collections a wallet holds a piece of. */
+export async function loadHeldCollections(fetch: Fetch, owner: string): Promise<Set<number>> {
+	const held = new Set<number>();
+	let cursor: string | null = null;
+	do {
+		const body: ITokenResponse = await indexer(fetch, 'tokens', {
+			owner,
+			limit: String(MOST),
+			...(cursor ? { 'next-token': cursor } : {})
+		});
+		for (const token of body.tokens) held.add(Number(token.contractId));
+		cursor = body.tokens.length ? body['next-token'] : null;
+	} while (cursor);
+	return held;
+}
+
 export async function loadHolders(fetch: Fetch, contractId: number) {
 	const body = await indexer<{
 		collectors: { owner: string; tokenCount: number }[];

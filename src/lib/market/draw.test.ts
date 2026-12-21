@@ -37,7 +37,9 @@ test('every place on the wheel is reached equally often', () => {
 	const wheel = draw.slices(['a', 'b', 'b', 'c']);
 	const seen: Record<string, number> = { a: 0, b: 0, c: 0 };
 	for (let i = 0; i < 4000; i++) {
-		seen[draw.atPointer(wheel, draw.turnAfter(draw.spinTime(() => (i + 0.5) / 4000)))]++;
+		seen[
+			draw.atPointer(wheel, draw.turnAfter(draw.spinTime(() => (i + 0.5) / 4000))) ?? 'nobody'
+		]++;
 	}
 	assert.deepEqual(seen, { a: 1000, b: 2000, c: 1000 });
 });

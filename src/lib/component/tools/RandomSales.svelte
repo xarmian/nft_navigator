@@ -113,7 +113,7 @@
 				type="checkbox"
 				bind:checked={onlyUnique}
 				onchange={() => (winner = null)}
-				class="h-5 w-5 border-ink-2 bg-ground text-magenta focus:ring-0"
+				class="h-5 w-5 shrink-0 accent-magenta"
 			/>
 			One chance for each seller
 		</label>

@@ -1,82 +1,73 @@
-import type { Collection, NMessage } from '$lib/data/types';
-import { getNFD, type AggregatedNFD } from '$lib/utils/nfd';
-import { getCollection, getTokens } from '$lib/utils/indexer';
-import type { LayoutServerLoad } from '../../../$types';
-import { nfdStore } from '../../../../stores/collection';
+import type { PageLoadEvent } from './$types';
 import { supabaseImageUrl } from '$lib/data/constants';
+import type { NMessage } from '$lib/data/types';
+import { loadCollection, loadNames } from '$lib/market/collectionLoad';
+import { holderCount } from '$lib/market/collections';
+import { orNull } from '$lib/market/load';
+import { readFeed } from '$lib/market/lounge';
+import { collectionName, shortAddress } from '$lib/market/piece';
+import { parseMetadataObject } from '$lib/utils/collectionSort';
+import { getImageUrl } from '$lib/utils/functions';
 
-export const load = (async ({ data, params, fetch }) => {
-    const { cid } = params;
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
-    let collection: Collection | null = null;
-    let collectionName = '';
+async function about(fetch: PageLoadEvent['fetch'], contractId: number) {
+	const found = await loadCollection(fetch, contractId);
+	if (!found) return 'none' as const;
+	const first = parseMetadataObject(found.firstToken?.metadata);
+	return {
+		contractId,
+		name: collectionName(found, text(first.name), contractId),
+		image: text(found.imageUrl) || text(first.image),
+		pieces: (Number(found.totalSupply) || 0) - (Number(found.burnedSupply) || 0),
+		holders: holderCount(found)
+	};
+}
 
-    if (cid && cid !== 'undefined' && cid !== 'all' && cid !== 'myfeed') {
-        collection = await getCollection({ contractId: Number(cid), fetch });
-        collectionName = (collection?.highforgeData?.title ?? '');
-    }
-
-    const title = (collectionName == '') ? 'Voi Lounge' : collectionName + ' - Voi Lounge';
-    const desc = (collectionName == '') ? 'Voi Lounge, an exclusive community for NFT collectors' : collectionName + ' Lounge, an exclusive community for NFT collectors';
+export const load = async ({ data, params, fetch }: PageLoadEvent) => {
+	const feed = readFeed(params.cid);
+	const messages: NMessage[] = data.server_data.messages;
+	const [found, names] = await Promise.all([
+		feed?.kind === 'collection' ? orNull(about(fetch, feed.contractId)) : null,
+		orNull(
+			loadNames(
+				messages.flatMap((message) => [
+					message.walletId,
+					...(message.comments ?? []).map((comment) => comment.walletId)
+				])
+			)
+		)
+	]);
+	const people = Object.fromEntries(
+		(names ?? []).map(({ address, name, metadata }) => [
+			address,
+			{ name, avatar: metadata?.avatar ?? '' }
+		])
+	);
+	const collection = found === 'none' ? null : found;
 
 	const pageMetaTags = {
-		title: title,
-		description: desc,
-        imageUrl: collection?.imageUrl ?? collection?.highforgeData?.coverImageURL
+		title: collection ? `${collection.name} lounge` : 'Lounge',
+		description: collection
+			? `Posts from people who hold a piece of ${collection.name}.`
+			: 'Where people who collect NFTs on the Voi network talk.',
+		imageUrl: getImageUrl(collection?.image ?? '') || undefined
 	};
-
-    // get a list of unique wallets from data.messages.walletId and data.messages.comments.walletId and then get their NFD data
-    const wallets: string[] = Array.from(new Set(data.server_data.messages.map((m: NMessage) => m.walletId).concat(data.server_data.messages.flatMap((m: NMessage) => m.comments?.map((c: { walletId: string; }) => c.walletId)))));
-    const nfd: AggregatedNFD[] = await getNFD(wallets);
-
-    const tokenPromises = wallets.map((w) => {
-        if (!nfd.find((n) => n.key === w)) {
-            return getTokens({ owner: w, limit: 1 });
-        }
-        return Promise.resolve([]);
-    });
-    
-    const tokens = await Promise.all(tokenPromises);
-    for (let i = 0; i < wallets.length; i++) {
-        const w = wallets[i];
-        if (!nfd.find((n) => n.key === w)) {
-            const token = tokens[i]?.[0] ?? {};
-            nfd.push({ 
-                key: w, 
-                replacementValue: w?.slice(0, 8) + '...' + w?.slice(-8),
-                avatar: token.metadata?.image ?? '/blank_avatar_small.png'
-            });
-            nfdStore.update((nfdStore) => ({ ...nfdStore, [w]: nfd.find((n) => n.key === w) }));
-        }
-        else {
-            const n = nfd.find((n) => n.key === w);
-            if (n && !n.avatar) {
-                const token = tokens[i]?.[0] ?? {};
-                n.avatar = token.metadata?.image ?? '/blank_avatar_small.png';
-            }
-            nfdStore.update((nfdStore) => ({ ...nfdStore, [w]: n }));
-        }
-    }
-    data.server_data.nfds = nfd;
-
-    if (data.server_data.messageId && data.server_data.messages.length == 1) {
-        const msg = data.server_data.messages[0] as NMessage;
-        
-        if (msg.message.length > 0) pageMetaTags.description = data.server_data.messages[0].message;
-        
-        const unfd = nfd.find((n) => n.key === msg.walletId);
-        if (unfd) {
-            pageMetaTags.title = unfd.replacementValue + ' - Voi Lounge';
-            if (unfd.avatar) pageMetaTags.imageUrl = unfd.avatar;
-        }
-        
-        if (msg.images && msg.images.length > 0) {
-            pageMetaTags.imageUrl = supabaseImageUrl + '/' + msg.images[0];
-        }
-    }
+	const [post] = messages;
+	if (data.server_data.messageId && messages.length === 1) {
+		const author = people[post.walletId];
+		pageMetaTags.title = `${author?.name || shortAddress(post.walletId)} in the lounge`;
+		if (post.message) pageMetaTags.description = post.message;
+		if (post.images?.length) pageMetaTags.imageUrl = `${supabaseImageUrl}/${post.images[0]}`;
+	}
 
 	return {
-        ...data,
-		pageMetaTags,
+		...data,
+		feed,
+		now: Date.now(),
+		people,
+		collection,
+		missing: feed === null || found === 'none',
+		pageMetaTags
 	};
-}) satisfies LayoutServerLoad;
+};
