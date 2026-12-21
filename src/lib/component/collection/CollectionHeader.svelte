@@ -19,6 +19,8 @@
 			minted: number | null;
 			minting: Minting | null;
 			onHighforge: boolean;
+			/** What the artist wrote in the data of the collection, already checked. */
+			links: OutsideLink[];
 		} | null;
 	};
 
@@ -148,6 +150,11 @@
 			{#each links as link (link.href)}
 				<a href={link.href} target="_blank" rel="noopener noreferrer" class="action"
 					><span class="max-sm:sr-only">View on&nbsp;</span>{link.label}</a
+				>
+			{/each}
+			{#each collection?.links ?? [] as link (link.href)}
+				<a href={link.href} target="_blank" rel="noopener noreferrer nofollow" class="action"
+					>{link.label}</a
 				>
 			{/each}
 			<ShareMenu url="https://nftnavigator.xyz/collection/{contractId}" text="{name} on Voi" />

@@ -20,6 +20,7 @@ import {
 	salesFigures
 } from '$lib/market/collections';
 import { nameEnvoiPieces, nameOwners, orNull } from '$lib/market/load';
+import { pieceKey } from '$lib/market/piece';
 import { zeroAddress } from '$lib/data/constants';
 import { parseCollectionId } from '$lib/utils/loungeIds';
 
@@ -64,11 +65,11 @@ async function activity(fetch: Fetch, contractId: number, params: URLSearchParam
 		? sold && sales.slice(start, start + PAGE_SIZE).map((s) => ({ ...s, kind: 'sale' as const }))
 		: moved && logEntries(moved.transfers, sales, zeroAddress);
 
-	const ids = [...new Set(entries?.map((entry) => entry.tokenId))];
+	const ids = [...new Set(entries?.map(pieceKey))];
 	const missing = ids.filter((id) => !sold?.pictures[id]);
 	const [names, found] = await Promise.all([
 		namesByAddress(entries?.flatMap((entry) => [entry.from, entry.to]) ?? []),
-		orNull(loadPictures(fetch, contractId, missing))
+		orNull(loadPictures(fetch, missing))
 	]);
 	const pictures = { ...sold?.pictures, ...found };
 	return {

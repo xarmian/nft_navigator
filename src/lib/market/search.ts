@@ -1,3 +1,24 @@
+import type { EnvoiSearchResult } from '$lib/utils/envoi';
+// @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
+import { usableSearchResults } from '../utils/envoiResults.ts';
+
+const NAME_TIMEOUT = 5000;
+
+/** Wallets whose enVoi name matches. A lookup that failed is an error, not an empty list. */
+export async function findNames(
+	fetch: typeof globalThis.fetch,
+	pattern: string
+): Promise<EnvoiSearchResult[]> {
+	const response = await fetch(
+		`https://api.envoi.sh/api/search?pattern=${encodeURIComponent(pattern)}`,
+		{ signal: AbortSignal.timeout(NAME_TIMEOUT) }
+	);
+	if (!response.ok) throw new Error(`The name search answered ${response.status}.`);
+	const { results } = await response.json();
+	if (!Array.isArray(results)) throw new Error('The name search gave no list.');
+	return usableSearchResults(results);
+}
+
 export type SearchResults<C, W> = {
 	query: string;
 	collections: C[];

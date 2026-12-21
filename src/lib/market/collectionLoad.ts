@@ -14,7 +14,7 @@ import { tokenFilters } from '$lib/utils/collectionTabs';
 import { mergeTokenIdMatch, parseTokenNumberQuery } from '$lib/utils/tokenNumberSearch';
 import algosdk from 'algosdk';
 import { unitReader } from './load';
-import { pieceFromListing, pieceFromToken, type Piece } from './piece';
+import { pieceFromListing, pieceFromToken, pieceKey, type Piece } from './piece';
 import { collectionSale, PAGE_SIZE, type CollectionSale, type PieceQuery } from './collections';
 
 type Fetch = typeof fetch;
@@ -23,8 +23,14 @@ const REQUEST_TIMEOUT = 8000;
 const NAME_TIMEOUT = 2500;
 /** The most the indexer gives in one answer. */
 const MOST = 1000;
+/** How many answers to wait for together when one is not enough. */
+const AT_ONCE = 3;
 
-async function indexer<T>(fetch: Fetch, path: string, params: Record<string, string>): Promise<T> {
+export async function indexer<T>(
+	fetch: Fetch,
+	path: string,
+	params: Record<string, string>
+): Promise<T> {
 	const response = await fetch(`${mimirBaseURL}/${path}?${new URLSearchParams(params)}`, {
 		signal: AbortSignal.timeout(REQUEST_TIMEOUT)
 	});
@@ -136,24 +142,35 @@ export async function loadPieces(
 	};
 }
 
+type AllTokensOptions = {
+	most?: number;
+	stop?: () => boolean;
+	onProgress?: (loaded: number, total: number) => void;
+};
+
 /** Every token of a collection, burned ones included, a thousand at a time. */
 export async function loadAllTokens(
 	fetch: Fetch,
 	contractId: number,
-	{ most = Infinity, stop = () => false }: { most?: number; stop?: () => boolean } = {}
+	{ most = Infinity, stop = () => false, onProgress }: AllTokensOptions = {}
 ): Promise<IToken[]> {
 	const tokens = new Map<string, IToken>();
-	let cursor: string | null = null;
-	do {
-		const body: ITokenResponse = await indexer(fetch, 'tokens', {
+	const read = async (start: number) => {
+		const body = await indexer<ITokenResponse>(fetch, 'tokens', {
 			contractId: String(contractId),
 			limit: String(MOST),
-			...(cursor ? { 'next-token': cursor } : {})
+			...(start ? { 'next-token': String(start) } : {})
 		});
 		for (const token of body.tokens) tokens.set(String(token.tokenId), token);
-		// An answer that brings nothing new would otherwise ask for the same page forever.
-		cursor = body.tokens.length ? body['next-token'] : null;
-	} while (cursor && tokens.size < most && !stop());
+		const total = Number(body['total-count']);
+		onProgress?.(tokens.size, total);
+		return Math.min(total, most);
+	};
+	const total = await read(0);
+	for (let start = MOST; start < total && !stop(); start += MOST * AT_ONCE) {
+		const starts = Array.from({ length: AT_ONCE }, (_, index) => start + index * MOST);
+		await Promise.all(starts.filter((next) => next < total).map(read));
+	}
 	return [...tokens.values()];
 }
 
@@ -168,14 +185,23 @@ export async function loadHolders(fetch: Fetch, contractId: number) {
 	return { collectors, total: Number(body['total-count']) - burned };
 }
 
-export type Pictures = Record<string, Pick<Piece, 'name' | 'image' | 'metadataURI'>>;
+/** What the pieces of a log look like, by `pieceKey`. */
+export type Pictures = Record<string, Pick<Piece, 'name' | 'image' | 'metadataURI' | 'collection'>>;
 
-function pictures(tokens: IToken[], contractId: number): Pictures {
+export function pictures(tokens: IToken[]): Pictures {
 	return Object.fromEntries(
 		tokens.map((token) => {
-			const { name, image, metadataURI } = toPiece(token, contractId);
-			return [String(token.tokenId), { name, image, metadataURI }];
+			const piece = toPiece(token, Number(token.contractId));
+			const { name, image, metadataURI, collection } = piece;
+			return [pieceKey(piece), { name, image, metadataURI, collection }];
 		})
+	);
+}
+
+/** The pieces that came along with their sales. */
+export function soldTokens(sales: (ISaleResponse['sales'][number] & { token?: IToken })[]) {
+	return sales.flatMap(({ token, tokenId, collectionId }) =>
+		token ? [{ ...token, tokenId: String(tokenId), contractId: Number(collectionId) }] : []
 	);
 }
 
@@ -189,14 +215,11 @@ export async function loadCollectionSales(
 		limit: String(MOST)
 	});
 	const unitOf = await unitReader(sales.map((sale) => Number(sale.currency)));
-	const tokens = (sales as (ISaleResponse['sales'][number] & { token?: IToken })[]).flatMap(
-		(sale) => (sale.token ? [{ ...sale.token, tokenId: String(sale.tokenId) }] : [])
-	);
 	return {
 		sales: sales
 			.map((sale) => collectionSale(sale, unitOf(Number(sale.currency))))
 			.sort((a, b) => b.at - a.at),
-		pictures: pictures(tokens, contractId)
+		pictures: pictures(soldTokens(sales))
 	};
 }
 
@@ -209,18 +232,15 @@ export async function loadTransfers(fetch: Fetch, contractId: number, page: numb
 	return { transfers: body.transfers, total: Number(body['total-count']) };
 }
 
-export async function loadPictures(
-	fetch: Fetch,
-	contractId: number,
-	tokenIds: string[]
-): Promise<Pictures> {
-	const ids = [...new Set(tokenIds)];
+/** The pieces with these keys. */
+export async function loadPictures(fetch: Fetch, keys: string[]): Promise<Pictures> {
+	const ids = [...new Set(keys)];
 	if (!ids.length) return {};
 	const { tokens } = await indexer<ITokenResponse>(fetch, 'tokens', {
-		tokenIds: ids.map((id) => `${contractId}_${id}`).join(','),
+		tokenIds: ids.join(','),
 		limit: String(ids.length)
 	});
-	return pictures(tokens, contractId);
+	return pictures(tokens);
 }
 
 /** When the first piece was minted, as a block timestamp. */

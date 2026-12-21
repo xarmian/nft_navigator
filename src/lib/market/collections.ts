@@ -2,7 +2,7 @@ import type { ICollection, ISale, ITransfer } from '$lib/utils/mimir';
 import type { CollectionRow, Piece } from './piece';
 import type { Unit } from './price';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isArt, isNameToken, topCollections } from './piece.ts';
+import { isArt, isNameToken, pieceKey, topCollections } from './piece.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { parseMetadataObject } from '../utils/collectionSort.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
@@ -296,6 +296,28 @@ export function creatorLinks(metadata: Record<string, string | undefined> | unde
 	return links;
 }
 
+/**
+ * Links an artist put in the data of their collection. Anyone can write anything there, so only
+ * whole https addresses count, and each is named after the host it really opens.
+ */
+export function artistLinks(metadata: Record<string, unknown>): OutsideLink[] {
+	const links = new Map<string, OutsideLink>();
+	for (const field of ['website', 'twitter', 'discord']) {
+		const value = metadata[field];
+		if (typeof value !== 'string' || !/^\s*https:\/\/[^\s\\]+\s*$/i.test(value)) continue;
+		try {
+			const { href, host, hostname, username, password } = new URL(value);
+			// A name before an @ can pass for the host, and a public site has a name and no port.
+			const plain = host === hostname && !username && !password;
+			if (!plain || !/\.[a-z][a-z\d-]*$/.test(hostname)) continue;
+			links.set(href, { label: hostname.replace(/^www\./, ''), href });
+		} catch {
+			// Not an address.
+		}
+	}
+	return [...links.values()];
+}
+
 // ---- Holders ----
 
 export type Holder = { address: string; name?: string; pieces: number; rank: number };
@@ -328,7 +350,7 @@ export function share(part: number, whole: number): string {
 }
 
 /** A name that starts like a formula would run as one in a spreadsheet. */
-function csvCell(value: string | number): string {
+export function csvCell(value: string | number): string {
 	const text = String(value).replace(/^(?=[=+\-@\t\r])/, "'");
 	return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
@@ -346,6 +368,7 @@ export function holdersCsv(holders: Holder[]): string {
 
 export type CollectionSale = {
 	id: string;
+	contractId: number;
 	tokenId: string;
 	from: string;
 	to: string;
@@ -363,6 +386,7 @@ export type LogEntry = Omit<CollectionSale, 'price'> & {
 export function collectionSale(sale: ISale, unit: Unit | null | undefined): CollectionSale {
 	return {
 		id: sale.transactionId,
+		contractId: Number(sale.collectionId),
 		tokenId: String(sale.tokenId),
 		from: sale.seller,
 		to: sale.buyer,
@@ -378,14 +402,16 @@ export function logEntries(
 	sales: CollectionSale[],
 	zeroAddress: string
 ): LogEntry[] {
-	const sold = new Map(sales.map((sale) => [`${sale.id}_${sale.tokenId}`, sale]));
+	const sold = new Map(sales.map((sale) => [`${sale.id}_${pieceKey(sale)}`, sale]));
 	return transfers.map((transfer) => {
+		const contractId = Number(transfer.contractId);
 		const tokenId = String(transfer.tokenId);
-		const sale = sold.get(`${transfer.transactionId}_${tokenId}`);
+		const sale = sold.get(`${transfer.transactionId}_${pieceKey({ contractId, tokenId })}`);
 		if (sale) return { ...sale, kind: 'sale' };
 		const { fromAddr: from, toAddr: to } = transfer;
 		return {
 			id: transfer.transactionId,
+			contractId,
 			tokenId,
 			from,
 			to,
@@ -404,6 +430,7 @@ export function groupLog(entries: LogEntry[]): LogGroup[] {
 		const last = groups.at(-1);
 		if (
 			last?.kind === entry.kind &&
+			last.contractId === entry.contractId &&
 			last.from === entry.from &&
 			last.to === entry.to &&
 			last.price === entry.price &&
@@ -471,10 +498,12 @@ export function readActivity(params: URLSearchParams): { salesOnly: boolean; pag
 	return { salesOnly: params.get('show') === 'sales', page: readPage(params) };
 }
 
-export function activityUrl(contractId: number, salesOnly: boolean, page = 1): string {
+/** Without a collection, the address of the log of all of them. */
+export function activityUrl(contractId: number | null, salesOnly: boolean, page = 1): string {
 	const params = new URLSearchParams();
 	if (salesOnly) params.set('show', 'sales');
 	if (page > 1) params.set('page', String(page));
 	const search = params.toString();
-	return viewPath(contractId, 'activity') + (search ? `?${search}` : '');
+	const path = contractId === null ? '/activity' : viewPath(contractId, 'activity');
+	return path + (search ? `?${search}` : '');
 }

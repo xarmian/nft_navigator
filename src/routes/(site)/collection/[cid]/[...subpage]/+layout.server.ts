@@ -7,6 +7,7 @@ import {
 	loadNames
 } from '$lib/market/collectionLoad';
 import {
+	artistLinks,
 	countTraits,
 	creatorLinks,
 	holderCount,
@@ -103,6 +104,7 @@ export const load = async ({ fetch, params }: ServerLoadEvent) => {
 			minted,
 			minting: mintingNow(found.globalState, Date.now()),
 			onHighforge: count(metadata.applicationID) === contractId,
+			links: artistLinks(metadata),
 			traits: traits ?? {}
 		},
 		pageMetaTags: {

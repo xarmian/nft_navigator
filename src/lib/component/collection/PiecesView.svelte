@@ -3,9 +3,7 @@
 	import { goto } from '$app/navigation';
 	import type { Token } from '$lib/data/types';
 	import { selectedWallet } from '$lib/wallet';
-	import { calculateTokenRanks } from '$lib/utils/mimir';
 	import { isBurned } from '$lib/utils/collectionTabs';
-	import { parseMetadataObject } from '$lib/utils/collectionSort';
 	import {
 		acceptRankingLoad,
 		filterRankingTokens,
@@ -34,6 +32,7 @@
 		type TraitCounts
 	} from '$lib/market/collections';
 	import type { Unit } from '$lib/market/price';
+	import { rankTokens } from '$lib/market/rarity';
 	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
 	import { requestWalletPicker } from '../../../stores/walletPicker';
 	import Pager from './Pager.svelte';
@@ -149,6 +148,8 @@
 	let rankingFor = $state<string | null>(null);
 	let rankingLoading: string | null = null;
 	let rankingFailed = $state(false);
+	/** How much of the work is done, from 0 to 1. Null when it is quick enough not to say. */
+	let progress = $state<number | null>(null);
 
 	async function loadRanking() {
 		const start = shouldStartRankingLoad({
@@ -161,23 +162,21 @@
 		const requestedFor = collectionKey;
 		rankingLoading = requestedFor;
 		rankingFailed = false;
+		progress = null;
+		const wanted = () =>
+			!destroyed && acceptRankingLoad({ requestedFor, collectionId: collectionKey });
 		try {
-			const all = await loadAllTokens(fetch, contractId, { stop: () => destroyed });
-			if (destroyed || !acceptRankingLoad({ requestedFor, collectionId: collectionKey })) return;
-			const tokens = all.map((token) => {
-				const metadata = parseMetadataObject(token.metadata);
-				return {
-					...token,
-					metadata,
-					// The search in this order runs here, and looks through these.
-					traits: Object.entries(metadata.properties ?? {}).map(
-						([name, value]) => `${name}: ${value}`
-					),
-					rank: null
-				};
-			}) as unknown as Token[];
-			calculateTokenRanks(tokens, traits);
-			ranking = tokens.sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
+			const all = await loadAllTokens(fetch, contractId, {
+				stop: () => !wanted(),
+				onProgress(loaded, total) {
+					if (wanted() && total > loaded) progress = loaded / total;
+				}
+			});
+			if (!wanted()) return;
+			if (progress !== null) progress = 1;
+			const ranked = await rankTokens(all, $state.snapshot(traits));
+			if (!wanted()) return;
+			ranking = ranked;
 			rankingFor = requestedFor;
 		} catch (error) {
 			console.error('Request failed:', error);
@@ -347,9 +346,17 @@
 						The rarity order did not load.
 						<button type="button" class="action" onclick={loadRanking}>Try again</button>
 					{:else if !ranked}
-						Working out the rarity order. Until then the pieces are in order of number.
+						{progress === 1 ? 'Comparing every piece.' : 'Reading every piece to compare them.'}
+						Until then they are in order of number.
 					{/if}
 				</p>
+				{#if canRank && !ranked && !rankingFailed && progress !== null}
+					<progress
+						value={progress}
+						aria-label="Pieces read"
+						class="h-[7px] w-48 appearance-none border border-ink bg-ground [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-ground [&::-webkit-progress-value]:bg-ink"
+					></progress>
+				{/if}
 			{/if}
 		</div>
 	{/if}

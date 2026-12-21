@@ -3,7 +3,7 @@ export type Place = { label: string; href: string; icon?: string };
 const EXPLORE: Place = { label: 'Explore', href: '/', icon: 'explore' };
 const COLLECTIONS: Place = { label: 'Collections', href: '/collection', icon: 'collections' };
 const FOR_SALE: Place = { label: 'For sale', href: '/forsale', icon: 'sale' };
-const ACTIVITY: Place = { label: 'Activity', href: '/analytics' };
+const ACTIVITY: Place = { label: 'Activity', href: '/activity' };
 const LOUNGE: Place = { label: 'Lounge', href: '/lounge', icon: 'lounge' };
 export const YOU: Place = { label: 'You', href: '/portfolio', icon: 'you' };
 

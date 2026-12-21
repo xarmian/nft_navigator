@@ -1,25 +1,26 @@
 <script lang="ts">
 	import type { Pictures } from '$lib/market/collectionLoad';
-	import type { LogEntry, LogGroup } from '$lib/market/collections';
-	import { piecePath, shortAddress } from '$lib/market/piece';
+	import { viewPath, type LogEntry, type LogGroup } from '$lib/market/collections';
+	import { pieceKey, piecePath, shortAddress } from '$lib/market/piece';
 	import { formatPrice } from '$lib/market/price';
 	import { when } from '$lib/market/when';
 	import Art from '$lib/component/piece/Art.svelte';
 
 	type Props = {
-		contractId: number;
 		groups: LogGroup[];
 		names: Record<string, string>;
 		pictures: Pictures;
 		now: number;
+		/** The log covers more than one collection, so each line says which. */
+		mixed?: boolean;
 	};
 
-	let { contractId, groups, names, pictures, now }: Props = $props();
+	let { groups, names, pictures, now, mixed = false }: Props = $props();
 
 	const KINDS = { sale: 'Sold', mint: 'Minted', burn: 'Burned', transfer: 'Sent' };
 
 	const pieceName = (entry: LogEntry) =>
-		pictures[entry.tokenId]?.name ??
+		pictures[pieceKey(entry)]?.name ??
 		`#${entry.tokenId.length > 10 ? entry.tokenId.slice(0, 6) + '…' : entry.tokenId}`;
 </script>
 
@@ -33,15 +34,10 @@
 {/snippet}
 
 <ul class="border-t border-ink">
-	{#each groups as group (group.id + '_' + group.tokenId)}
-		{@const picture = pictures[group.tokenId]}
+	{#each groups as group (group.id + '_' + pieceKey(group))}
+		{@const picture = pictures[pieceKey(group)]}
 		<li class="flex items-start gap-4 border-b border-rule py-3">
-			<a
-				href={piecePath({ contractId, tokenId: group.tokenId })}
-				class="h-16 w-16 shrink-0"
-				tabindex="-1"
-				aria-hidden="true"
-			>
+			<a href={piecePath(group)} class="h-16 w-16 shrink-0" tabindex="-1" aria-hidden="true">
 				<Art
 					image={picture?.image ?? ''}
 					metadataURI={picture?.metadataURI ?? ''}
@@ -53,10 +49,16 @@
 				<div class="min-w-0 sm:flex-1">
 					<p class="truncate">
 						<span class="text-ink-2">{KINDS[group.kind]}</span>
-						<a
-							href={piecePath({ contractId, tokenId: group.tokenId })}
-							class="font-medium hover:text-magenta hover:underline">{pieceName(group)}</a
+						<a href={piecePath(group)} class="font-medium hover:text-magenta hover:underline"
+							>{pieceName(group)}</a
 						>
+						{#if mixed && picture}
+							<a
+								href={viewPath(group.contractId, 'pieces')}
+								class="italic text-ink-2 hover:text-magenta hover:underline max-sm:block max-sm:truncate"
+								>{picture.collection}</a
+							>
+						{/if}
 					</p>
 					<p class="truncate text-ink-2">
 						{#if group.kind === 'mint'}
@@ -74,9 +76,9 @@
 								>and {group.others.length} more</summary
 							>
 							<p class="flex flex-wrap gap-x-4 pb-1">
-								{#each group.others as entry (entry.id + '_' + entry.tokenId)}
+								{#each group.others as entry (entry.id + '_' + pieceKey(entry))}
 									<a
-										href={piecePath({ contractId, tokenId: entry.tokenId })}
+										href={piecePath(entry)}
 										class="inline-flex min-h-[44px] items-center hover:text-magenta hover:underline sm:min-h-[32px]"
 										>{pieceName(entry)}</a
 									>

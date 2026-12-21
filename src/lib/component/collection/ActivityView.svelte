@@ -15,7 +15,8 @@
 	import SalesByMonth from './SalesByMonth.svelte';
 
 	type Props = {
-		contractId: number;
+		/** Null for the log of every collection. */
+		contractId: number | null;
 		now: number;
 		salesOnly: boolean;
 		page: number;
@@ -60,9 +61,11 @@
 <section class="frame pb-8 pt-6 lg:pb-12 lg:pt-8" aria-labelledby="sales">
 	<h2 id="sales" class="heading mb-4">Sales</h2>
 	{#if salesFailed}
-		<LoadFailed what="The sales of this collection" />
+		<LoadFailed what={contractId === null ? 'The sales' : 'The sales of this collection'} />
 	{:else if !figures || !months}
-		<p class="text-ink-2">No piece of this collection has been sold on a marketplace yet.</p>
+		<p class="text-ink-2">
+			No piece {contractId === null ? '' : 'of this collection '}has been sold on a marketplace yet.
+		</p>
 	{:else}
 		<dl class="flex flex-wrap gap-x-12 gap-y-4 border-t border-ink pt-3">
 			{#each rows as row (row.label)}
@@ -76,6 +79,12 @@
 			<h3 class="mb-1 mt-9 text-lg font-medium">Sales by month</h3>
 			<SalesByMonth {months} />
 		{/if}
+		<a
+			href="/activity/sales.csv{contractId === null ? '' : `?collection=${contractId}`}"
+			download
+			data-sveltekit-reload
+			class="action mt-2">Download every sale (CSV)</a
+		>
 	{/if}
 </section>
 
@@ -107,7 +116,7 @@
 			</p>
 		{:else}
 			<ActivityLog
-				{contractId}
+				mixed={contractId === null}
 				groups={log.groups}
 				names={log.names}
 				pictures={log.pictures}

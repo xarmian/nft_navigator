@@ -18,8 +18,8 @@
 	import { onDestroy, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { getCollections } from '$lib/utils/mimir';
-	import { searchEnvoi, type EnvoiSearchResult } from '$lib/utils/envoi';
-	import { createSearch, isAddress } from '$lib/market/search';
+	import type { EnvoiSearchResult } from '$lib/utils/envoi';
+	import { createSearch, findNames, isAddress } from '$lib/market/search';
 	import { collectionName, shortAddress } from '$lib/market/piece';
 	import { parseMetadataObject } from '$lib/utils/collectionSort';
 	import Art from '$lib/component/piece/Art.svelte';
@@ -52,7 +52,9 @@
 				: !done
 					? 'Looking for wallets'
 					: failed
-						? 'Search did not finish. Try again in a moment.'
+						? results.length
+							? 'Part of the search did not finish, so something can be missing.'
+							: 'Search did not finish. Try again in a moment.'
 						: results.length
 							? `${results.length} result${results.length === 1 ? '' : 's'}`
 							: `Nothing found for "${text}".`
@@ -75,7 +77,7 @@
 		async findWallets(name) {
 			const address = name.toUpperCase();
 			if (isAddress(name)) return [{ address, name: shortAddress(address), metadata: {} }];
-			return searchEnvoi(name);
+			return findNames(fetch, name);
 		},
 		onResults(answer) {
 			if (answered !== answer.query) selected = 0;

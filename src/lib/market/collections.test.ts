@@ -202,6 +202,7 @@ test('holders are ranked with ties, and the file is safe to open', () => {
 
 const sale = (at: string, price: number, extra: Partial<CollectionSale> = {}): CollectionSale => ({
 	id: at,
+	contractId: 1,
 	tokenId: '1',
 	from: 'S',
 	to: 'B',
@@ -238,10 +239,11 @@ test('the months run from the first sale to now, with the empty ones', () => {
 
 test('the log tells sales, mints, burns and transfers apart and joins what happened together', () => {
 	const move = (id: string, tokenId: string, fromAddr: string, toAddr: string, timestamp = 100) =>
-		({ transactionId: id, tokenId, fromAddr, toAddr, timestamp }) as ITransfer;
+		({ transactionId: id, contractId: 1, tokenId, fromAddr, toAddr, timestamp }) as ITransfer;
 	const sold = c.collectionSale(
 		{
 			transactionId: 't1',
+			collectionId: 1,
 			tokenId: '4',
 			seller: 'S',
 			buyer: 'B',
