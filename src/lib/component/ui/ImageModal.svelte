@@ -39,69 +39,27 @@
 </script>
 
 <dialog
-    class="modal-container bg-transparent p-0 m-0 max-w-none w-screen h-screen backdrop:bg-black/80"
-    bind:this={dialog}
-    on:click={handleClick}
+	class="m-0 h-dvh max-h-none w-screen max-w-none bg-ground p-0 text-ink"
+	aria-label={altText || 'Full size picture'}
+	bind:this={dialog}
+	on:click={handleClick}
+	on:close={(event) => { if (!event.currentTarget.open) showModal = false; }}
 >
-    <div 
-        bind:this={imageContainer}
-        class="w-full h-full flex items-center justify-center p-4"
-    >
-        <div class="relative max-w-4xl max-h-[80vh] bg-transparent">
-            <!-- Close button -->
-            <button
-                class="absolute -top-4 -right-4 z-10 w-8 h-8 bg-white dark:bg-gray-800 rounded-full shadow-lg flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200"
-                on:click|stopPropagation={() => showModal = false}
-            >
-                <i class="fas fa-times text-gray-600 dark:text-gray-300"></i>
-            </button>
-
-            <img 
-                src={imageUrl} 
-                class="max-w-full max-h-[80vh] w-auto h-auto object-contain rounded-lg" 
-                alt={altText}
-            />
-        </div>
-    </div>
+	<div bind:this={imageContainer} class="flex h-full w-full cursor-zoom-out items-center justify-center p-3 sm:p-6">
+		<img src={imageUrl} alt={altText} class="pointer-events-none h-full w-full object-contain" />
+		<button
+			type="button"
+			class="absolute right-2 top-2 flex h-11 items-center border border-ink bg-ground px-4 font-medium text-ink hover:border-magenta hover:text-magenta"
+			on:click|stopPropagation={() => (showModal = false)}>Close</button
+		>
+	</div>
 </dialog>
 
 <style>
-    dialog {
-        border: none;
-    }
-
-    dialog::backdrop {
-        backdrop-filter: blur(4px);
-    }
-
-    dialog[open]:not(:modal) {
-        position: fixed;
-        inset: 0;
-        z-index: 49;
-    }
-    dialog[open] {
-        animation: zoom 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-
-    @keyframes zoom {
-        from {
-            transform: scale(0.95);
-        }
-        to {
-            transform: scale(1);
-        }
-    }
-
-    dialog[open]::backdrop {
-        animation: fade 0.2s ease-out;
-    }
-
-    @keyframes fade {
-        from {
-            opacity: 0;
-        }
-        to {
-            opacity: 1;
-        }
-    }
-</style> 
+	/* A wallet window can need the dialog to leave the top layer for a while. It keeps its place. */
+	dialog[open]:not(:modal) {
+		position: fixed;
+		inset: 0;
+		z-index: 49;
+	}
+</style>

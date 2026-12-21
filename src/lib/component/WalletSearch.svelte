@@ -16,7 +16,6 @@
 	import { getAddressesForNFD } from '$lib/utils/nfd';
 	import { toast } from '@zerodevx/svelte-toast';
 	import { onMount, onDestroy } from 'svelte';
-    import { SearchOutline } from 'flowbite-svelte-icons';
 	import { connectedWallets, selectedWallet } from '$lib/wallet';
     import { searchEnvoi, type EnvoiSearchResult } from '$lib/utils/envoi';
 
@@ -29,9 +28,7 @@
 	let selectedAddressIndex = -1;
 	let windowDefined = false;
     let componentElement: any;
-    let dropdownElement: HTMLElement;
     let inputElement: HTMLInputElement;
-    let portalContainer: HTMLElement;
     let isOpen = false;
     export let onSubmit: (addr: string) => void = () => {};
     export let onChange: (addr: string) => void = () => {};
@@ -138,7 +135,6 @@
                 });
             }
         }
-        setTimeout(updateDropdownPosition, 0);
     }
 
     function handleKeydown(event: KeyboardEvent) {
@@ -186,62 +182,11 @@
         }
     }
 
-    function updateDropdownPosition() {
-        if (!isOpen || !componentElement || !dropdownElement) return;
-        
-        const rect = componentElement.getBoundingClientRect();
-        const viewportHeight = window.innerHeight;
-        const viewportWidth = window.innerWidth;
-        const dropdownHeight = Math.min(300, viewportHeight - 20); // 20px padding from viewport edges
-        const spaceBelow = viewportHeight - rect.bottom;
-        const spaceAbove = rect.top;
-        
-        dropdownElement.style.position = 'fixed';
-        dropdownElement.style.maxHeight = `${dropdownHeight}px`;
-        
-        // Determine if we should show dropdown above or below
-        const showAbove = spaceBelow < dropdownHeight && spaceAbove > spaceBelow;
-        
-        if (showAbove) {
-            // Position above the input
-            const heightToUse = Math.min(dropdownHeight, spaceAbove - 10); // 10px padding from top
-            dropdownElement.style.maxHeight = `${heightToUse}px`;
-            dropdownElement.style.top = `${rect.top - heightToUse}px`;
-        } else {
-            // Position below the input
-            dropdownElement.style.top = `${rect.bottom}px`;
-        }
-        
-        // Handle horizontal positioning
-        const dropdownWidth = rect.width;
-        let left = rect.left;
-        
-        // If dropdown would go off right edge, align it with right edge of input
-        if (left + dropdownWidth > viewportWidth) {
-            left = viewportWidth - dropdownWidth;
-        }
-        
-        // If dropdown would go off left edge, align it with left edge of viewport
-        if (left < 0) {
-            left = 0;
-        }
-        
-        dropdownElement.style.left = `${left}px`;
-        dropdownElement.style.width = `${rect.width}px`;
-        dropdownElement.style.zIndex = '1000';
-    }
-
 	onMount(() => {
         windowDefined = typeof window !== 'undefined';
         if (windowDefined) {
             window.addEventListener('keydown', handleKeydown);
             document.addEventListener('click', handleClickOutside);
-            window.addEventListener('scroll', updateDropdownPosition, true);
-            window.addEventListener('resize', updateDropdownPosition);
-
-            // Create portal container
-            portalContainer = document.createElement('div');
-            document.body.appendChild(portalContainer);
 
             if (loadPreviousValue) {
                 const storedSearchText = localStorage.getItem('searchText');
@@ -256,11 +201,6 @@
 		if (windowDefined) {
 			window.removeEventListener('keydown', handleKeydown);
             document.removeEventListener('click', handleClickOutside);
-            window.removeEventListener('scroll', updateDropdownPosition, true);
-            window.removeEventListener('resize', updateDropdownPosition);
-            if (portalContainer && portalContainer.parentNode) {
-                portalContainer.parentNode.removeChild(portalContainer);
-            }
 		}
 	});
 
@@ -301,120 +241,81 @@
     }
 </script>
 
-<div class="mx-auto relative" bind:this={componentElement}>
-    <div class="bg-white dark:bg-gray-800 flex relative rounded-md border border-gray-200 dark:border-gray-700">
-        <input
-            type="text"
-            use:init
-            value={value}
-            on:input={handleInput}
-            on:click={handleClick}
-            on:paste={handlePaste}
-            class="bg-white dark:bg-gray-800 flex-grow text-gray-900 dark:text-white p-2 w-full pr-9 rounded-l-md focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-600 focus:outline-none border-0"
-            placeholder="Select wallet by Address or enVoi name"
-        />
-        <button on:click={() => { searchText = ''; addressList = []; filteredWallets = []; isOpen = false; onChange(''); }} 
-                class="absolute right-0 top-0 p-2 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors">
-            <span class="rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 w-6 h-6 flex items-center justify-center transition-colors">
-                X
-            </span>
-        </button>
+<div class="relative" bind:this={componentElement}>
+	<div class="flex border border-ink-2 bg-ground hover:border-ink">
+		<input
+			type="text"
+			use:init
+			{value}
+			on:input={(event) => { isOpen = true; handleInput(event); }}
+			on:click={handleClick}
+			on:paste={handlePaste}
+			class="h-11 min-w-0 flex-1 rounded-none border-0 bg-transparent px-3 text-base text-ink placeholder:text-ink-2 focus:ring-0"
+			placeholder="Address or enVoi name"
+			aria-label="Wallet address or enVoi name"
+			role="combobox"
+			aria-autocomplete="list"
+			aria-expanded={isOpen && (addressList.length > 0 || filteredWallets.length > 0)}
+			aria-controls="wallet-results"
+			autocomplete="off"
+			autocapitalize="off"
+			spellcheck="false"
+		/>
+		{#if value || searchText}
+			<button
+				type="button"
+				on:click={() => { searchText = ''; addressList = []; filteredWallets = []; isOpen = false; onChange(''); }}
+				class="h-11 shrink-0 px-3 text-sm text-ink underline underline-offset-4 hover:text-magenta"
+				>Clear</button
+			>
+		{/if}
+		{#if showSubmitButton}
+			<button
+				type="button"
+				on:click={() => handleSubmit(undefined)}
+				class="h-11 shrink-0 border-l border-ink-2 px-4 font-medium text-magenta hover:bg-magenta hover:text-magenta-contrast"
+				>Submit</button
+			>
+		{/if}
+	</div>
 
-        {#if showSubmitButton}
-            <button on:click={() => handleSubmit(undefined)} 
-                    class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-4 rounded-r-md transition-colors">
-                <div class="hidden md:block">Submit</div>
-                <div class="block md:hidden">
-                    <SearchOutline />
-                </div>
-            </button>
-        {/if}
-    </div>
+	<!-- In the flow, so a long list scrolls with the dialog instead of being cut off by it. -->
+	{#if isOpen && (addressList.length > 0 || filteredWallets.length > 0)}
+		<ul id="wallet-results" role="listbox" aria-label="Wallets" class="max-h-64 overflow-y-auto overscroll-contain border border-t-0 border-ink-2">
+			{#each addressList as address, index}
+				<li role="presentation" class="border-b border-rule last:border-b-0">
+					<button
+						type="button"
+						role="option"
+						aria-selected={index === selectedAddressIndex}
+						on:mouseover={() => (selectedAddressIndex = index)}
+						on:focus={() => (selectedAddressIndex = index)}
+						on:click={() => handleSubmit(address)}
+						class="block min-h-[52px] w-full border-l-4 border-transparent px-3 py-2 text-left aria-selected:border-magenta aria-selected:bg-water"
+					>
+						<span class="block text-sm text-ink-2">Connected wallet</span>
+						<span class="block truncate">{address}</span>
+					</button>
+				</li>
+			{/each}
+			{#each filteredWallets as wallet, index}
+				<li role="presentation" class="border-b border-rule last:border-b-0">
+					<button
+						type="button"
+						role="option"
+						aria-selected={index + addressList.length === selectedAddressIndex}
+						on:mouseover={() => (selectedAddressIndex = index + addressList.length)}
+						on:focus={() => (selectedAddressIndex = index + addressList.length)}
+						on:click={() => handleSubmit(wallet.address)}
+						class="block min-h-[52px] w-full border-l-4 border-transparent px-3 py-2 text-left aria-selected:border-magenta aria-selected:bg-water"
+					>
+						<span class="block truncate font-medium">{wallet.name}</span>
+						{#if wallet.name !== wallet.address}
+							<span class="block truncate text-sm text-ink-2">{wallet.address}</span>
+						{/if}
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 </div>
-
-{#if isOpen && (addressList.length > 0 || filteredWallets.length > 0)}
-<div bind:this={dropdownElement} class="dropdown-portal">
-    <div class="fixed inset-0 bg-black/5 dark:bg-black/20" style="z-index: 49;" on:click|self={() => isOpen = false}></div>
-    <div class="absolute bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg" style="z-index: 50;">
-        <ul class="w-full overflow-y-auto divide-y divide-gray-100 dark:divide-gray-700" style="max-height: 300px;">
-            {#each addressList as address, index}
-                <li class="hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors {index === selectedAddressIndex ? 'bg-gray-100 dark:bg-gray-600' : ''}"
-                    on:mouseover={() => selectedAddressIndex = index}>
-                    <button class="w-full text-left flex items-center gap-3 p-3" on:click={() => handleSubmit(address)}>
-                        <div class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center flex-shrink-0">
-                            <span class="text-blue-600 dark:text-blue-300 text-base">W</span>
-                        </div>
-                        <div class="flex flex-col flex-grow min-w-0">
-                            <span class="text-sm text-gray-500 dark:text-gray-400 font-mono truncate">Connected Wallet</span>
-                            <span class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{address}</span>
-                        </div>
-                    </button>
-                </li>
-            {/each}
-            {#each filteredWallets as wallet, index}
-                <li class="hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors {(index + addressList.length) === selectedAddressIndex ? 'bg-gray-100 dark:bg-gray-600' : ''}"
-                    on:mouseover={() => selectedAddressIndex = index + addressList.length}>
-                    <button class="w-full text-left p-3" on:click={() => handleSubmit(wallet.address)}>
-                        <div class="flex items-center gap-3">
-                            {#if wallet.metadata?.avatar}
-                                <img 
-                                    src={wallet.metadata.avatar} 
-                                    alt={`${wallet.name} avatar`}
-                                    class="w-8 h-8 rounded-full object-cover flex-shrink-0"
-                                />
-                            {:else}
-                                <div class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center flex-shrink-0">
-                                    <span class="text-blue-600 dark:text-blue-300 text-base">
-                                        {wallet.name.charAt(0).toUpperCase()}
-                                    </span>
-                                </div>
-                            {/if}
-                            <div class="flex flex-col flex-grow min-w-0">
-                                <span class="text-base font-medium text-gray-900 dark:text-gray-100 truncate">{wallet.name}</span>
-                                <span class="text-sm text-gray-500 dark:text-gray-400 font-mono truncate">{wallet.address}</span>
-                            </div>
-                        </div>
-                    </button>
-                </li>
-            {/each}
-        </ul>
-    </div>
-</div>
-{/if}
-
-<style lang="postcss">
-	ul {
-		@apply bg-transparent dark:bg-transparent;
-        scrollbar-width: thin;
-        scrollbar-color: theme('colors.gray.400') theme('colors.gray.600');
-        overscroll-behavior: contain;
-	}
-
-	button {
-		@apply text-gray-900 dark:text-white;
-        @apply transition-colors duration-150;
-	}
-
-    :global(.dropdown-portal) {
-        position: fixed;
-        z-index: 50;
-    }
-
-    /* Custom scrollbar styles for Webkit browsers */
-    ul::-webkit-scrollbar {
-        width: 6px;
-    }
-
-    ul::-webkit-scrollbar-track {
-        @apply bg-gray-100 dark:bg-gray-700;
-    }
-
-    ul::-webkit-scrollbar-thumb {
-        @apply bg-gray-300 dark:bg-gray-600;
-        border-radius: 3px;
-    }
-
-    ul::-webkit-scrollbar-thumb:hover {
-        @apply bg-gray-400 dark:bg-gray-500;
-    }
-</style>
