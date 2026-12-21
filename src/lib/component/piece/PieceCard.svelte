@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { piecePath, shortAddress, type Piece } from '$lib/market/piece';
+	import { pieceKey, piecePath, shortAddress, type Piece } from '$lib/market/piece';
 	import { formatPrice } from '$lib/market/price';
 	import Art from './Art.svelte';
 
@@ -36,7 +36,13 @@
 		style:aspect-ratio={lead && ratio && ratio > 1 ? ratio : undefined}
 	>
 		<span class="absolute inset-0">
-			<Art image={piece.image} metadataURI={piece.metadataURI} {width} {eager} />
+			<Art
+				image={piece.image}
+				metadataURI={piece.metadataURI}
+				{width}
+				{eager}
+				name={pieceKey(piece)}
+			/>
 		</span>
 	</span>
 	<span

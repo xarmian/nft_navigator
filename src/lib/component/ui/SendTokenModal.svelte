@@ -1,3 +1,13 @@
+<script module lang="ts">
+	import TxLink from '$lib/component/token/TxLink.svelte';
+	import TxPiece from '$lib/component/token/TxPiece.svelte';
+	import TxSteps from '$lib/component/token/TxSteps.svelte';
+	import TxWait from '$lib/component/token/TxWait.svelte';
+	import WalletWarning from '$lib/component/token/WalletWarning.svelte';
+	import { FOOT, PRIMARY, REMOVING, SECONDARY } from '$lib/component/token/buttons';
+	import { tokenTitle } from '$lib/market/wallets';
+</script>
+
 <script lang="ts">
 	import type { Token } from '$lib/data/types';
     import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, sharedTxGate } from '$lib/utils/txFlow';
@@ -570,495 +580,298 @@
         };
     });
 </script>
-<Modal title="{type == 'send' ? 'Transfer NFT Token' : 'Change NFT Token Approval'}" bind:showModal onClose={afterClose} showTopCloseButton={true} showBottomCloseButton={false}>
-    <div class="w-full max-w-2xl mx-auto flex flex-col min-h-[400px]">
-        <div class="flex-1 overflow-y-auto">
-            <Breadcrumb class="w-full mb-6">
-                <BreadcrumbItem><span class={sendingView === SendingView.Presend ? 'font-bold underline text-orange-500' : ''}>Select Wallet</span></BreadcrumbItem>
-                <span class="mx-2">&gt;</span>
-                <BreadcrumbItem><span class={sendingView === SendingView.Confirm ? 'font-bold underline text-orange-500' : ''}>Confirm</span></BreadcrumbItem>
-                <span class="mx-2">&gt;</span>
-                <BreadcrumbItem><span class={sendingView === SendingView.Sending || sendingView === SendingView.Waiting ? 'font-bold underline text-orange-500' : ''}>Sign</span></BreadcrumbItem>
-                <span class="mx-2">&gt;</span>
-                <BreadcrumbItem><span class={sendingView === SendingView.Sent || sendingView === SendingView.Partial ? 'font-bold underline text-orange-500' : ''}>Complete</span></BreadcrumbItem>
-            </Breadcrumb>
-            
-            <div class="w-full max-w-xl mx-auto">
-                {#if sendingView === "presend"}
-                    <div class="flex flex-col items-center space-y-4 mb-4">
-                        {#if tokens.length == 1}
-                            <div class="flex flex-col items-center space-y-2">
-                                <img src={imageUrl} alt={tokens[0].metadata?.name} class="h-24 w-24 object-contain rounded-lg shadow-sm"/>
-                                <div class="text-xl font-bold">{tokenName}</div>
-                                <div class="text-sm text-gray-500 dark:text-gray-400">{token?.contractId??''}</div>
-                            </div>
-                        {:else if tokens.length > 1}
-                            <div class="w-full space-y-4">
-                                <div class="text-xl font-bold text-center">Multiple Tokens ({tokens.length})</div>
-                                <div class="flex items-center justify-center">
-                                    <label class="relative inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" bind:checked={isIndividualMode} class="sr-only peer">
-                                        <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
-                                        <span class="ms-3 text-sm font-medium">Send to different addresses</span>
-                                    </label>
-                                </div>
-                                <div class="max-h-[300px] overflow-auto p-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-full">
-                                    {#each tokens as t}
-                                        <div class="flex items-center space-x-4 p-4 mb-3 bg-white dark:bg-gray-700 rounded-lg shadow-sm">
-                                            <img 
-                                                src={t.metadataURI ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(t.metadataURI)}?w=240` : t.metadata?.image} 
-                                                alt={t.metadata?.name} 
-                                                class="h-16 w-16 object-contain rounded-md"
-                                            />
-                                            <div class="flex-grow">
-                                                <div class="text-sm font-bold mb-2">{reformatTokenName(t.metadata?.name??'', t.tokenId)}</div>
-                                                {#if isIndividualMode}
-                                                    <div class="relative walletSearchComponent w-full">
-                                                        <WalletSearch
-                                                            onSubmit={(addr) => handleIndividualAddressSelect(`${t.contractId}-${t.tokenId}`, addr)}
-                                                            onChange={(value) => handleIndividualSearchChange(`${t.contractId}-${t.tokenId}`, value)}
-                                                            onPasteAddresses={(addresses) => handlePastedAddresses(addresses, `${t.contractId}-${t.tokenId}`)}
-                                                            showSubmitButton={false}
-                                                            autoFocus={false}
-                                                            value={individualAddresses[`${t.contractId}-${t.tokenId}`] ?? ''}
-                                                        />
-                                                        {#if individualNFDs[`${t.contractId}-${t.tokenId}`]}
-                                                            <div class="text-xs text-gray-500 mt-1">{individualNFDs[`${t.contractId}-${t.tokenId}`]}</div>
-                                                        {/if}
-                                                    </div>
-                                                {/if}
-                                            </div>
-                                            <button 
-                                                on:click={() => removeToken(t)} 
-                                                class="text-red-500 hover:text-red-700 p-2 rounded-full hover:bg-red-100 dark:hover:bg-red-900 transition-colors"
-                                                title="Remove Token"
-                                                aria-label="Remove Token"
-                                            >
-                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    {/each}
-                                </div>
-                            </div>
-                        {/if}
-                    </div>
 
-                    <div class="flex flex-col items-center space-y-4 w-full">
-                        {#if type == 'approve'}
-                            <div class="text-center space-y-4 w-full max-w-md">
-                                <div class="text-sm text-gray-500">An approved spender can transfer a token on your behalf. This is often used when listing a token on a marketplace.</div>
-                                <div class="p-4 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                                    <div class="text-lg font-medium mb-1">Current Approved Spender</div>
-                                    <div class="text-sm text-gray-500">{token?.approved == zeroAddress ? 'None' : `${token?.approved.slice(0, 8)}...${token?.approved.slice(-8)}`}</div>
-                                </div>
-                            </div>
-                        {/if}
+{#snippet pieces(list: Token[])}
+	<ul class="border-t border-ink {list.length > 4 ? 'max-h-72 overflow-y-auto overscroll-contain' : ''}">
+		{#each list as t (`${t.contractId}-${t.tokenId}`)}
+			{@const key = `${t.contractId}-${t.tokenId}`}
+			<li class="border-b border-rule py-2.5">
+				<TxPiece token={t}>
+					{#if isIndividualMode}
+						<p class="break-all text-sm text-ink-2">
+							{type == 'send' ? 'To' : 'For'} {individualNFDs[key] ? `${individualNFDs[key]}, ` : ''}{individualAddresses[key]}
+						</p>
+					{/if}
+				</TxPiece>
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
-                        {#if !isIndividualMode}
-                            <div class="w-full max-w-md space-y-3">
-                                <div class="text-lg font-bold text-center">{type == 'send' ? 'Send to' : 'Change Approved Spender to'}</div>
-                                <div class="relative walletSearchComponent w-full">
-                                    <WalletSearch
-                                        onSubmit={handleAddressSelect}
-                                        onChange={handleSearchChange}
-                                        showSubmitButton={false}
-                                        value={searchQuery}
-                                    />
-                                </div>
-                            </div>
-                        {/if}
-                    </div>
+{#snippet recipient()}
+	{#if !isIndividualMode && transferTo !== zeroAddress}
+		<div class="mt-4">
+			<p class="text-sm text-ink-2">{type == 'send' ? 'To' : 'May move it'}</p>
+			{#if transferToNFD.length > 0}<p class="text-lg font-medium">{transferToNFD}</p>{/if}
+			<p class="break-all">{transferTo}</p>
+		</div>
+	{/if}
+{/snippet}
 
-                    {#if type == 'approve' && token?.approved !== zeroAddress}
-                        <div class="flex flex-col items-center mt-6 space-y-4">
-                            <div class="text-gray-500">or</div>
-                            <button on:click={() => revokeApproval()} class="w-64 h-10 bg-red-500 hover:bg-red-600 text-white rounded-lg transition-colors">Revoke Approval</button>
-                        </div>
-                    {/if}
-                {:else if sendingView === "confirm"}
-                    <div class="flex flex-col items-center w-full space-y-6">
-                        <div class="text-xl font-bold">Please confirm the following transaction{tokens.length > 1 ? 's' : ''}</div>
-                        {#if !isIndividualMode}
-                            <div class="flex flex-col items-center space-y-4 w-full max-w-md max-h-[300px] overflow-auto">
-                                {#if tokens.length == 1}
-                                    <div class="flex flex-col items-center space-y-3">
-                                        <img src={imageUrl} alt={tokenName} class="h-24 w-24 object-contain rounded-lg shadow-sm"/>
-                                        <div class="text-lg font-medium">{tokenName}</div>
-                                        <div class="text-sm text-gray-600 dark:text-gray-300">{type == 'send' ? 'Send to' : 'Change Approval to'}</div>
-                                    </div>
-                                {:else}
-                                    <div class="flex flex-col items-center space-y-3 w-full">
-                                        <div class="text-lg font-medium">{type == 'send' ? 'Send' : 'Change Approval for'} Multiple Tokens ({tokens.length})</div>
-                                        <div class="w-full p-4 bg-gray-100 dark:bg-gray-800 rounded-lg space-y-2">
-                                            {#each tokens as t}
-                                                <div class="text-sm text-gray-600 dark:text-gray-300">{reformatTokenName(t.metadata?.name??'', t.tokenId)}</div>
-                                            {/each}
-                                        </div>
-                                    </div>
-                                {/if}
+{#snippet transactions()}
+	{#if tokenTransactions.length}
+		<h3 class="mb-2 mt-5 text-sm text-ink-2">Transactions</h3>
+		<ul class="border-t border-ink text-sm">
+			{#each tokenTransactions as tx}
+				{@const moved = tokens.find(t => String(t.tokenId) === tx.tokenId && t.contractId === tx.contractId)}
+				<li class="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rule py-2">
+					<span class="min-w-0 break-words">{moved ? tokenTitle(moved) : `Token ${tx.tokenId}`}</span>
+					<TxLink id={tx.txId} short />
+					{#if isIndividualMode}
+						<span class="w-full break-all text-ink-2">{type == 'send' ? 'To' : 'For'} {individualAddresses[`${tx.contractId}-${tx.tokenId}`]}</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
 
-                                <div class="flex flex-col items-center space-y-1 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-full">
-                                    {#if type == 'send'}
-                                        <div class="text-sm font-medium">Recipient Address</div>
-                                    {:else}
-                                        <div class="text-sm font-medium">New Approved Spender</div>
-                                    {/if}
-                                    <div class="text-sm text-gray-600 dark:text-gray-400 break-all text-center">{transferTo}</div>
-                                    {#if transferToNFD.length > 0}
-                                        <div class="text-sm text-blue-500">{transferToNFD}</div>
-                                    {/if}
-                                </div>
+<Modal title={type == 'send' ? 'Send' : type == 'approve' ? 'Permission to move' : 'Cancel the listing'} bind:showModal onClose={afterClose} showTopCloseButton={true} showBottomCloseButton={false}>
+	{#if type == 'revoke'}
+		<TxSteps
+			steps={['Sign', 'Done']}
+			current={sendingView === SendingView.Sent || sendingView === SendingView.Partial ? 1 : 0}
+		/>
+	{:else}
+		<TxSteps
+			steps={[type == 'send' ? 'Recipient' : 'Address', 'Confirm', 'Sign', 'Done']}
+			current={sendingView === SendingView.Presend
+				? 0
+				: sendingView === SendingView.Confirm
+					? 1
+					: sendingView === SendingView.Sent || sendingView === SendingView.Partial
+						? 3
+						: 2}
+		/>
+	{/if}
 
-                                <div class="flex justify-center space-x-6 w-full">
-                                    <div class="flex-1 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg text-center">
-                                        <div class="text-sm font-medium mb-1">{type == 'send' ? 'Recipient\'s Balance' : 'Spender\'s Balance'}</div>
-                                        <div class="text-lg">{selectedVoiBalance ?? 0} VOI</div>
-                                    </div>
-                                    <div class="flex-1 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg text-center">
-                                        <div class="text-sm font-medium mb-1">NFTs Owned</div>
-                                        <div class="text-lg">{selectedNFTCount ?? 0}</div>
-                                    </div>
-                                </div>
+	{#if sendingView === "presend"}
+		{#if tokens.length == 1}
+			<TxPiece token={tokens[0]} large />
+		{:else if tokens.length > 1}
+			<div class="flex flex-wrap items-center justify-between gap-x-6">
+				<h3 class="text-xl">{tokens.length} pieces</h3>
+				<label class="flex min-h-[44px] cursor-pointer items-center gap-2.5">
+					<input type="checkbox" bind:checked={isIndividualMode} class="h-5 w-5 accent-magenta" />
+					<span>Different recipients</span>
+				</label>
+			</div>
+			<ul class="border-t border-ink {isIndividualMode ? '' : 'max-h-72 overflow-y-auto overscroll-contain'}">
+				{#each tokens as t (`${t.contractId}-${t.tokenId}`)}
+					{@const key = `${t.contractId}-${t.tokenId}`}
+					<li class="border-b border-rule py-2.5">
+						<div class="flex items-center gap-2">
+							<div class="min-w-0 flex-1"><TxPiece token={t} /></div>
+							<button
+								type="button"
+								on:click={() => removeToken(t)}
+								class="action shrink-0 text-sm"
+							>
+								Leave out<span class="sr-only"> {tokenTitle(t)}</span>
+							</button>
+						</div>
+						{#if isIndividualMode}
+							<div class="walletSearchComponent mt-2">
+								<WalletSearch
+									onSubmit={(addr) => handleIndividualAddressSelect(key, addr)}
+									onChange={(value) => handleIndividualSearchChange(key, value)}
+									onPasteAddresses={(addresses) => handlePastedAddresses(addresses, key)}
+									showSubmitButton={false}
+									autoFocus={false}
+									value={individualAddresses[key] ?? ''}
+								/>
+								{#if individualNFDs[key]}<p class="mt-1 text-sm text-ink-2">{individualNFDs[key]}</p>{/if}
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if isIndividualMode}
+				<p class="mt-3 text-sm text-ink-2">Paste a list of addresses into the first field to fill the ones below it in order.</p>
+			{/if}
+		{/if}
 
-                                {#if selectedVoiBalance == 0}
-                                    <div class="p-4 bg-red-100 dark:bg-red-900 rounded-lg text-center w-full">
-                                        <div class="text-lg font-bold text-red-600 dark:text-red-400 mb-1">Warning!</div>
-                                        <div class="text-sm text-red-600 dark:text-red-400">
-                                            {#if type == 'send'}
-                                                The recipient address has no Voi. Please verify before sending.
-                                            {:else}
-                                                The approved spender address has no Voi. Please verify before approving.
-                                            {/if}
-                                        </div>
-                                    </div>
-                                {/if}
-                            </div>
-                        {:else}
-                            <div class="w-full max-w-xl space-y-3 max-h-[300px] overflow-auto">
-                                {#each tokens as t}
-                                    <div class="flex items-center space-x-4 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                                        <img 
-                                            src={t.metadataURI ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(t.metadataURI)}?w=240` : t.metadata?.image} 
-                                            alt={t.metadata?.name} 
-                                            class="h-16 w-16 object-contain rounded-lg shadow-sm"
-                                        />
-                                        <div class="flex-grow">
-                                            <div class="text-sm font-bold mb-2">{reformatTokenName(t.metadata?.name??'', t.tokenId)}</div>
-                                            <div class="text-sm text-gray-600 dark:text-gray-400">
-                                                <div class="font-medium">{type == 'send' ? 'Sending to:' : 'Approving for:'}</div>
-                                                <div class="break-all">{individualAddresses[`${t.contractId}-${t.tokenId}`]}</div>
-                                                {#if individualNFDs[`${t.contractId}-${t.tokenId}`]}
-                                                    <div class="text-sm text-blue-500 mt-1">{individualNFDs[`${t.contractId}-${t.tokenId}`]}</div>
-                                                {/if}
-                                            </div>
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                        {/if}
-                    </div>
-                {:else if sendingView === "sending"}
-                    <div class="flex flex-col items-center space-y-4 py-10">
-                        <div class="text-xl font-bold">Processing {type == 'send' ? 'Transfer' : 'Approval'}{transactionIds.length > 1 ? ' Group' : ''}</div>
-                        {#if tokens.length > MAX_GROUP_SIZE}
-                            <div class="text-lg text-gray-600 dark:text-gray-300">
-                                Group {Math.floor(sentCount / MAX_GROUP_SIZE) + 1} of {Math.ceil(tokens.length / MAX_GROUP_SIZE)}
-                            </div>
-                        {/if}
-                        <div class="flex flex-col items-center space-y-4 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-full max-w-md">
-                            <div class="flex flex-wrap gap-2">
-                                {#each tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length)) as token}
-                                    <div class="relative">
-                                        <img 
-                                            src={token.metadataURI ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token.metadata?.image} 
-                                            alt={token.metadata?.name} 
-                                            class="h-12 w-12 object-contain rounded-lg shadow-sm"
-                                        />
-                                        <div class="absolute -top-2 -right-2 bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                                            {token.tokenId}
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                            <div class="w-full text-center">
-                                <div class="text-sm font-bold mb-2">
-                                    {#if type == 'send'}
-                                        Sending {Math.min(MAX_GROUP_SIZE, tokens.length - sentCount)} Tokens
-                                    {:else}
-                                        Changing Approval for {Math.min(MAX_GROUP_SIZE, tokens.length - sentCount)} Tokens
-                                    {/if}
-                                </div>
-                                <div class="text-sm text-gray-600 dark:text-gray-400">
-                                    <div class="font-medium">{type == 'send' ? 'Recipients:' : 'New Approved Spender:'}</div>
-                                    {#if isIndividualMode}
-                                        <div class="max-h-32 overflow-y-auto mt-2 space-y-2">
-                                            {#each tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length)) as token}
-                                                <div class="text-xs break-all bg-gray-200 dark:bg-gray-700 p-2 rounded">
-                                                    Token #{token.tokenId} → {individualAddresses[`${token.contractId}-${token.tokenId}`]}
-                                                </div>
-                                            {/each}
-                                        </div>
-                                    {:else}
-                                        <div class="break-all">{transferTo}</div>
-                                    {/if}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mt-2">
-                            <svg class="animate-spin h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l1.414-1.414C2.56 15.88 1.5 14.02 1.5 12H4c0 1.116.224 2.195.668 3.207l1.414-1.414zM12 20c-3.042 0-5.824-1.135-7.938-3l1.414-1.414C9.12 16.56 10.98 15.5 13 15.5V18c-1.116 0-2.195.224-3.207.668l-1.414-1.414A7.962 7.962 0 0112 20zm5.291-6H12v-2h5.291l1.414 1.414-1.414 1.414z"></path>
-                            </svg>
-                        </div>
-                        <div class="mt-2 text-gray-400">Please sign the transaction{transactionIds.length > 1 ? ' group' : ''} in your wallet</div>
-                        <div class="flex flex-col items-center mt-4">
-                            <button on:click={() => { stopRun(); if (sendingView !== SendingView.Partial) sendingView = SendingView.Confirm; }} class="w-64 h-10 bg-blue-500 text-white rounded-md">Cancel</button>
-                        </div>
-                    </div>
-                {:else if sendingView === "waiting"}
-                    <div class="flex flex-col items-center space-y-4 py-10">
-                        <div class="text-xl font-bold">Waiting for Confirmation</div>
-                        {#if tokens.length > MAX_GROUP_SIZE}
-                            <div class="text-lg text-gray-600 dark:text-gray-300">
-                                Processing group {Math.floor((sentCount - 1) / MAX_GROUP_SIZE) + 1} of {Math.ceil(tokens.length / MAX_GROUP_SIZE)}
-                            </div>
-                        {/if}
-                        <div class="flex flex-col items-center space-y-4 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-full max-w-md">
-                            <div class="flex flex-wrap gap-2">
-                                {#each tokens.slice(Math.max(0, sentCount - MAX_GROUP_SIZE), sentCount) as token}
-                                    <div class="relative">
-                                        <img 
-                                            src={token.metadataURI ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token.metadata?.image} 
-                                            alt={token.metadata?.name} 
-                                            class="h-12 w-12 object-contain rounded-lg shadow-sm"
-                                        />
-                                        <div class="absolute -top-2 -right-2 bg-blue-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                                            {token.tokenId}
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                            <div class="w-full text-center">
-                                <div class="text-sm font-bold mb-2">
-                                    {#if type == 'send'}
-                                        Confirming {Math.min(MAX_GROUP_SIZE, sentCount - Math.max(0, sentCount - MAX_GROUP_SIZE))} Tokens
-                                    {:else}
-                                        Confirming Approval for {Math.min(MAX_GROUP_SIZE, sentCount - Math.max(0, sentCount - MAX_GROUP_SIZE))} Tokens
-                                    {/if}
-                                </div>
-                                <div class="text-sm text-gray-600 dark:text-gray-400">
-                                    <div class="font-medium">{type == 'send' ? 'Recipients:' : 'New Approved Spender:'}</div>
-                                    {#if isIndividualMode}
-                                        <div class="max-h-32 overflow-y-auto mt-2 space-y-2">
-                                            {#each tokens.slice(Math.max(0, sentCount - MAX_GROUP_SIZE), sentCount) as token}
-                                                <div class="text-xs break-all bg-gray-200 dark:bg-gray-700 p-2 rounded">
-                                                    Token #{token.tokenId} → {individualAddresses[`${token.contractId}-${token.tokenId}`]}
-                                                </div>
-                                            {/each}
-                                        </div>
-                                    {:else}
-                                        <div class="break-all">{transferTo}</div>
-                                    {/if}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mt-2">
-                            <svg class="animate-spin h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l1.414-1.414C2.56 15.88 1.5 14.02 1.5 12H4c0 1.116.224 2.195.668 3.207l1.414-1.414zM12 20c-3.042 0-5.824-1.135-7.938-3l1.414-1.414C9.12 16.56 10.98 15.5 13 15.5V18c-1.116 0-2.195.224-3.207.668l-1.414-1.414A7.962 7.962 0 0112 20zm5.291-6H12v-2h5.291l1.414 1.414-1.414 1.414z"></path>
-                            </svg>
-                        </div>
-                        <div class="mt-2 text-gray-400">Transaction group signed, awaiting confirmation</div>
-                    </div>
-                {:else if sendingView === "sent"}
-                    <div class="flex flex-col items-center space-y-4 py-20">
-                        <div class="text-xl font-bold">{type == 'send' ? 'Token Sent' : 'Token Approval Changed'}</div>
-                        <div class="mt-2 text-gray-400">
-                            {#if type == 'send'}
-                                {#if isIndividualMode}
-                                    All tokens have been sent to their respective addresses
-                                {:else}
-                                    <div class="flex flex-col items-center">
-                                        <span>The token{tokens.length > 1 ? 's have' : ' has'} been sent to</span>
-                                        <span class="text-sm break-all">{transferTo}</span>
-                                    </div>
-                                {/if}
-                            {:else}
-                                {#if transferTo === zeroAddress}
-                                    Token approval has been revoked.
-                                {:else}
-                                    <div class="flex flex-col items-center">
-                                        <span>The token{tokens.length > 1 ? 's have' : ' has'} been approved for</span>
-                                        <span class="text-sm break-all">{transferTo}</span>
-                                    </div>
-                                {/if}
-                            {/if}
-                        </div>
-                        <div class="mt-2 text-gray-400 flex flex-col items-center">
-                            <div class="font-bold mb-2">Transactions</div>
-                            <div class="max-w-md w-full space-y-1">
-                                {#each tokenTransactions as tx}
-                                    <div class="flex flex-col bg-gray-100 dark:bg-gray-800 rounded-lg">
-                                        <div class="flex items-center justify-between gap-2">
-                                            {#if tokens.find(t => String(t.tokenId) === tx.tokenId && t.contractId === tx.contractId)?.metadata?.name}
-                                                <div class="text-xs text-gray-500">
-                                                    {tokens.find(t => String(t.tokenId) === tx.tokenId && t.contractId === tx.contractId)?.metadata?.name}
-                                                </div>
-                                            {/if}
-                                            <a href={"https://explorer.voi.network/explorer/transaction/" + tx.txId} 
-                                            target="_blank" 
-                                            class="text-xs underline text-blue-500 hover:text-blue-600">
-                                                {tx.txId ? `${tx.txId.slice(0, 8)}...${tx.txId.slice(-8)}` : 'Unknown'}
-                                            </a>
-                                        </div>
-                                        {#if isIndividualMode}
-                                            <div class="text-xs text-gray-500">
-                                                {type == 'send' ? 'To:' : 'Approved For:'} {individualAddresses[`${tx.contractId}-${tx.tokenId}`]}
-                                            </div>
-                                        {/if}
-                                    </div>
-                                {/each}
-                            </div>
-                        </div>
-                        <div class="flex flex-row items-center mt-4 space-x-4">
-                            <button on:click={afterClose} class="w-64 h-10 bg-blue-500 text-white rounded-md">Close</button>
-                        </div>
-                    </div>
-                {:else if sendingView === "partial"}
-                    <div class="flex flex-col items-center space-y-4 py-10">
-                        <div class="text-xl font-bold">{stoppedPartial ? 'Stopped before all tokens were ' + doneWord : 'Some tokens were not ' + doneWord}</div>
-                        {#if stoppedPartial}
-                            <div class="mt-2 text-gray-400">{stopSummary({ landed: landedCount, total: tokens.length, promptOpen: stoppedWaiting, doneWord })}</div>
-                        {:else}
-                            <div class="mt-2 text-gray-400">{split.sendIndices.length} of {tokens.length} tokens were {doneWord} and {split.skippedIndices.length} were skipped.</div>
-                        {/if}
-                        {#if stoppedWaiting && !stoppedPartial}<div class="mt-2 text-gray-400">A wallet request from this send may still be in progress. Check your wallet and the explorer before trying again.</div>{/if}
-                        <div class="max-h-32 overflow-y-auto text-sm text-gray-500">
-                            {#each split.skippedIndices as i}
-                                <div>Token #{tokens[i].tokenId}</div>
-                            {/each}
-                        </div>
-                        <div class="mt-2 text-gray-400 flex flex-col items-center">
-                            <div class="font-bold mb-2">Transactions</div>
-                            <div class="max-w-md w-full space-y-1">
-                                {#each tokenTransactions as tx}
-                                    <div class="flex flex-col bg-gray-100 dark:bg-gray-800 rounded-lg">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <div class="text-xs text-gray-500">{tokens.find(t => String(t.tokenId) === tx.tokenId && t.contractId === tx.contractId)?.metadata?.name}</div>
-                                            <a href={"https://explorer.voi.network/explorer/transaction/" + tx.txId} target="_blank" class="text-xs underline text-blue-500 hover:text-blue-600">{tx.txId ? `${tx.txId.slice(0, 8)}...${tx.txId.slice(-8)}` : 'Unknown'}</a>
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                        </div>
-                        <button on:click={afterClose} class="w-64 h-10 bg-blue-500 text-white rounded-md">Close</button>
-                    </div>
-                {:else if sendingView === "pending"}
-                    <div class="flex flex-col items-center space-y-4 py-10">
-                        <div class="text-xl font-bold">Transactions Submitted</div>
-                        <div class="mt-2 text-gray-400">The transactions were signed and sent, but {unconfirmedCount} of {unconfirmedTotal} have not been confirmed yet. They may still complete. Check them before trying again.</div>
-                        {#if skippedRanges.length > 0}<div class="mt-2 text-gray-400">{split.skippedIndices.length} skipped, not {doneWord}.</div>{/if}
-                        <div class="mt-2 text-gray-400 flex flex-col items-center">
-                            <div class="font-bold mb-2">Transactions</div>
-                            {#each transactionIds as id}
-                                <a href={"https://explorer.voi.network/explorer/transaction/" + id} target="_blank" class="text-xs underline text-blue-500 hover:text-blue-600">{id}</a>
-                            {/each}
-                        </div>
-                        <div class="flex flex-row items-center mt-4 space-x-4">
-                            <button on:click={afterClose} class="w-64 h-10 bg-blue-500 text-white rounded-md">Close</button>
-                        </div>
-                    </div>
-                {:else if sendingView === "error"}
-                    <div class="flex flex-col items-center space-y-4 py-10">
-                        <div class="text-xl font-bold">Error Processing {type == 'send' ? 'Transfer' : 'Approval'} Group</div>
-                        {#if tokens.length > MAX_GROUP_SIZE}
-                            <div class="text-lg text-gray-600 dark:text-gray-300">
-                                Error in group {Math.floor(sentCount / MAX_GROUP_SIZE) + 1} of {Math.ceil(tokens.length / MAX_GROUP_SIZE)}
-                            </div>
-                        {/if}
-                        <div class="flex flex-col items-center space-y-4 p-4 bg-gray-100 dark:bg-gray-800 rounded-lg w-full max-w-md">
-                            <div class="grid grid-cols-4 gap-2">
-                                {#each tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length)) as token}
-                                    <div class="relative">
-                                        <img 
-                                            src={token.metadataURI ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(token.metadataURI)}?w=240` : token.metadata?.image} 
-                                            alt={token.metadata?.name} 
-                                            class="h-12 w-12 object-contain rounded-lg shadow-sm opacity-50"
-                                        />
-                                        <div class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                                            {token.tokenId}
-                                        </div>
-                                    </div>
-                                {/each}
-                            </div>
-                            <div class="w-full text-center">
-                                <div class="text-sm font-bold mb-2 text-red-500">{noRetry ? 'Check the transactions in the explorer' : `Failed to Process ${Math.min(MAX_GROUP_SIZE, tokens.length - sentCount)} Tokens`}</div>
-                                <div class="text-sm text-gray-600 dark:text-gray-400">
-                                    <div class="font-medium">Recipients:</div>
-                                    {#if isIndividualMode}
-                                        <div class="max-h-32 overflow-y-auto mt-2 space-y-2">
-                                            {#each tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length)) as token}
-                                                <div class="text-xs break-all bg-gray-200 dark:bg-gray-700 p-2 rounded">
-                                                    Token #{token.tokenId} → {individualAddresses[`${token.contractId}-${token.tokenId}`]}
-                                                </div>
-                                            {/each}
-                                        </div>
-                                    {:else}
-                                        <div class="break-all">{transferTo}</div>
-                                    {/if}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="mt-2 text-red-500">Error: {sendingError}</div>
-                        <div class="flex flex-col items-center mt-4 space-y-4">
-                            <div class="flex space-x-4">
-                                {#if type == 'revoke'}
-                                    {#if !noRetry}
-                                        <button on:click={revokeApproval} class="w-52 h-10 bg-blue-500 text-white rounded-md">Try Again</button>
-                                    {/if}
-                                {:else if !noRetry}
-                                    <button on:click={() => sendToken(false, true)} class="w-52 h-10 bg-blue-500 text-white rounded-md">Retry Group</button>
-                                    {#if tokens.length > sentCount + MAX_GROUP_SIZE}
-                                        <button 
-                                            on:click={skipNextGroup} 
-                                            class="w-52 h-10 bg-gray-500 text-white rounded-md"
-                                        >
-                                            Skip to Next Group
-                                        </button>
-                                    {/if}
-                                {/if}
-                            </div>
-                            <div class="flex flex-row items-center mt-4 space-x-4">
-                                <button on:click={handleReset()} disabled={inFlight} class="w-52 h-10 bg-gray-500 text-white rounded-md disabled:opacity-50 disabled:cursor-not-allowed">Start Over</button>
-                                <button on:click={afterClose} class="w-52 h-10 border border-gray-500 text-gray-700 dark:text-gray-300 rounded-md">Cancel</button>
-                            </div>
-                        </div>
-                    </div>
-                {/if}
-            </div>
-        </div>
+		{#if type == 'approve'}
+			<p class="mt-5 border-t border-ink pt-4">The address you enter will be able to move this piece out of your wallet. Marketplaces use this when you list a piece. Enter only an address you trust.</p>
+			<dl class="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 border-y border-rule py-3">
+				<dt>Now</dt>
+				<dd class="min-w-0 break-all">{token?.approved == zeroAddress ? 'Nobody' : `${token?.approved.slice(0, 8)}…${token?.approved.slice(-8)}`}</dd>
+			</dl>
+		{/if}
 
-        {#if sendingView === "presend" || sendingView === "confirm"}
-            <div class="mt-auto border-t border-gray-200 dark:border-gray-700 py-4">
-                {#if sendingView === "confirm" && (inFlight || stoppedWaiting)}
-                    <div class="mt-2 text-gray-400">A wallet request from this send may still be in progress. Check your wallet and the explorer before trying again.</div>
-                    {#if inFlight}<button type="button" class="mt-2 text-sm text-gray-500 underline" on:click={() => { stoppedWaiting = true; sharedTxGate.abandon(); }}>Stop waiting</button>{/if}
-                {/if}
-                <div class="flex justify-between max-w-md mx-auto w-full space-x-4">
-                    {#if sendingView === "presend"}
-                        <button on:click={afterClose} class="flex-1 h-11 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors">Cancel</button>
-                        <button 
-                            on:click={() => { if (isNextEnabled) sendingView = SendingView.Confirm; }} 
-                            class="flex-1 h-11 rounded-lg transition-colors {isNextEnabled ? 'bg-blue-500 hover:bg-blue-600 text-white' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}"
-                        >Next</button>
-                    {:else if sendingView === "confirm"}
-                        <button on:click={handleReset(true)} disabled={inFlight} class="flex-1 h-11 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Back</button>
-                        <button on:click={() => sendToken()} disabled={inFlight} class="flex-1 h-11 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">Submit</button>
-                    {/if}
-                </div>
-            </div>
-        {/if}
-    </div>
+		{#if !isIndividualMode}
+			<div class="walletSearchComponent mt-5">
+				<p class="mb-1.5">{type == 'send' ? 'Send to' : 'Who may move it'}</p>
+				<WalletSearch
+					onSubmit={handleAddressSelect}
+					onChange={handleSearchChange}
+					showSubmitButton={false}
+					value={searchQuery}
+				/>
+			</div>
+		{/if}
+
+		{#if type == 'approve' && token?.approved !== zeroAddress}
+			<button type="button" on:click={() => revokeApproval()} class="{REMOVING} mt-5 w-full">Remove the permission instead</button>
+		{/if}
+		<div class="h-5 shrink-0"></div>
+		<div class={FOOT}>
+			<button type="button" on:click={afterClose} class={SECONDARY}>Cancel</button>
+			<button type="button" on:click={() => { if (isNextEnabled) sendingView = SendingView.Confirm; }} disabled={!isNextEnabled} class={PRIMARY}>Next</button>
+		</div>
+	{:else if sendingView === "confirm"}
+		{#if tokens.length == 1}
+			<TxPiece token={tokens[0]} large />
+		{:else}
+			<h3 class="mb-3 text-xl">{tokens.length} pieces</h3>
+			{@render pieces(tokens)}
+		{/if}
+		{@render recipient()}
+		{#if !isIndividualMode}
+			<dl class="mt-4 border-t border-ink tabular-nums">
+				<div class="flex items-baseline justify-between gap-4 border-b border-rule py-3">
+					<dt>That wallet has</dt>
+					<dd class="text-right">
+						{selectedVoiBalance === undefined ? 'Checking' : `${selectedVoiBalance.toLocaleString('en-US', { maximumFractionDigits: 6 })} VOI`}{selectedNFTCount === undefined ? '' : `, ${selectedNFTCount.toLocaleString('en-US')} piece${selectedNFTCount === 1 ? '' : 's'}`}
+					</dd>
+				</div>
+			</dl>
+			{#if selectedVoiBalance == 0}
+				<p role="alert" class="mt-4 border border-bad px-4 py-3 text-bad">
+					{type == 'send' ? 'The recipient has no VOI. Check the address before you send.' : 'This address has no VOI. Check it before you continue.'}
+				</p>
+			{/if}
+		{/if}
+		{#if type == 'send'}<p class="mt-4">A transfer cannot be undone.</p>{/if}
+		{#if inFlight || stoppedWaiting}
+			<WalletWarning busy={inFlight} onstop={() => { stoppedWaiting = true; sharedTxGate.abandon(); }} />
+		{/if}
+		<div class="h-5 shrink-0"></div>
+		<div class={FOOT}>
+			<button type="button" on:click={handleReset(true)} disabled={inFlight} class={SECONDARY}>Back</button>
+			<button type="button" on:click={() => sendToken()} disabled={inFlight} class={PRIMARY}>
+				{type == 'send' ? (tokens.length > 1 ? `Send ${tokens.length} pieces` : 'Send') : 'Give permission'}
+			</button>
+		</div>
+	{:else if sendingView === "sending"}
+		{@const group = tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length))}
+		{@render pieces(group)}
+		{@render recipient()}
+		<TxWait title="Waiting for your wallet">
+			{#if tokens.length > MAX_GROUP_SIZE}
+				Group {Math.floor(sentCount / MAX_GROUP_SIZE) + 1} of {Math.ceil(tokens.length / MAX_GROUP_SIZE)}, {group.length} piece{group.length === 1 ? '' : 's'}. Each group is signed on its own.
+			{/if}
+			Sign the transaction{group.length > 1 ? 's' : ''} in your wallet.
+		</TxWait>
+		<div class={FOOT}>
+			<button type="button" on:click={() => { stopRun(); if (sendingView !== SendingView.Partial) sendingView = SendingView.Confirm; }} class={SECONDARY}>Cancel</button>
+		</div>
+	{:else if sendingView === "waiting"}
+		{@render pieces(tokens.slice(Math.max(0, sentCount - MAX_GROUP_SIZE), sentCount))}
+		{@render recipient()}
+		<TxWait title="Signed and sent">
+			{#if tokens.length > MAX_GROUP_SIZE}
+				Group {Math.floor((sentCount - 1) / MAX_GROUP_SIZE) + 1} of {Math.ceil(tokens.length / MAX_GROUP_SIZE)}.
+			{/if}
+			Waiting for the network to confirm it. This usually takes a few seconds.
+		</TxWait>
+	{:else if sendingView === "sent"}
+		<div role="status">
+			<p class="text-xl">
+				{#if type == 'send'}
+					{tokens.length > 1 ? `${tokens.length} pieces sent` : 'Sent'}
+				{:else if type == 'revoke'}
+					The listing is canceled
+				{:else if transferTo === zeroAddress}
+					The permission is removed
+				{:else}
+					The permission is given
+				{/if}
+			</p>
+			{#if type == 'revoke'}<p class="mt-1.5">This piece is no longer for sale.</p>{/if}
+			{#if type == 'send' && isIndividualMode}<p class="mt-1.5">Each piece went to its own recipient.</p>{/if}
+		</div>
+		{@render recipient()}
+		{@render transactions()}
+		<div class="h-5 shrink-0"></div>
+		<div class={FOOT}>
+			<button type="button" on:click={afterClose} class={PRIMARY}>Close</button>
+		</div>
+	{:else if sendingView === "partial"}
+		<div role="alert">
+			<p class="text-xl">{stoppedPartial ? 'Stopped before all pieces were ' + doneWord : 'Some pieces were not ' + doneWord}</p>
+			{#if stoppedPartial}
+				<p class="mt-1.5">{stopSummary({ landed: landedCount, total: tokens.length, promptOpen: stoppedWaiting, doneWord })}</p>
+			{:else}
+				<p class="mt-1.5">{split.sendIndices.length} of {tokens.length} pieces were {doneWord} and {split.skippedIndices.length} were skipped.</p>
+			{/if}
+			{#if stoppedWaiting && !stoppedPartial}<p class="mt-1.5">A wallet request from this send may still be in progress. Check your wallet and the explorer before trying again.</p>{/if}
+		</div>
+		{#if split.skippedIndices.length}
+			<h3 class="mb-2 mt-5 text-sm text-ink-2">Not {doneWord}</h3>
+			{@render pieces(split.skippedIndices.map(i => tokens[i]))}
+		{/if}
+		{@render transactions()}
+		<div class="h-5 shrink-0"></div>
+		<div class={FOOT}>
+			<button type="button" on:click={afterClose} class={PRIMARY}>Close</button>
+		</div>
+	{:else if sendingView === "pending"}
+		<div role="status">
+			<p class="text-xl">Sent, not confirmed yet</p>
+			<p class="mt-1.5">The transactions were signed and sent, but {unconfirmedCount} of {unconfirmedTotal} have not been confirmed yet. They may still complete. Check them before trying again.</p>
+			{#if skippedRanges.length > 0}<p class="mt-1.5">{split.skippedIndices.length} skipped, not {doneWord}.</p>{/if}
+		</div>
+		<h3 class="mb-2 mt-5 text-sm text-ink-2">Transactions</h3>
+		<ul class="border-t border-ink text-sm">
+			{#each transactionIds as id}
+				<li class="border-b border-rule py-2"><TxLink {id} /></li>
+			{/each}
+		</ul>
+		<div class="h-5 shrink-0"></div>
+		<div class={FOOT}>
+			<button type="button" on:click={afterClose} class={PRIMARY}>Close</button>
+		</div>
+	{:else if sendingView === "error"}
+		{@const group = tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length))}
+		<div role="alert">
+			<p class="text-xl">
+				{#if noRetry}
+					Check the transactions in the explorer
+				{:else if type == 'revoke'}
+					Something went wrong with the listing
+				{:else if type == 'approve'}
+					Something went wrong with the permission
+				{:else}
+					Something went wrong with the transfer
+				{/if}
+			</p>
+			{#if tokens.length > MAX_GROUP_SIZE}
+				<p class="mt-1.5 text-ink-2">Group {Math.floor(sentCount / MAX_GROUP_SIZE) + 1} of {Math.ceil(tokens.length / MAX_GROUP_SIZE)}.{landedCount > 0 ? ` The ${landedCount} pieces before it were submitted.` : ''}</p>
+			{/if}
+			<p class="mb-5 mt-1.5 break-words text-bad">{sendingError}</p>
+		</div>
+		{@render pieces(noRetry ? tokens : group)}
+		{@render recipient()}
+		{@render transactions()}
+		<div class="mt-5 flex flex-wrap gap-x-6">
+			{#if type != 'revoke'}
+				<button type="button" on:click={handleReset()} disabled={inFlight} class="action disabled:text-ink-2">Start over</button>
+			{/if}
+			{#if type != 'revoke' && !noRetry && tokens.length > sentCount + MAX_GROUP_SIZE}
+				<button type="button" on:click={skipNextGroup} disabled={inFlight} class="action disabled:text-ink-2">Skip to the next group</button>
+			{/if}
+		</div>
+		<div class="h-5 shrink-0"></div>
+		<div class={FOOT}>
+			<button type="button" on:click={afterClose} class={SECONDARY}>Close</button>
+			{#if !noRetry}
+				{#if type == 'revoke'}
+					<button type="button" on:click={revokeApproval} class={PRIMARY}>Try again</button>
+				{:else}
+					<button type="button" on:click={() => sendToken(false, true)} class={PRIMARY}>Try again</button>
+				{/if}
+			{/if}
+		</div>
+	{/if}
 </Modal>
