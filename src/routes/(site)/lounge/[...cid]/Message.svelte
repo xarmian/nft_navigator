@@ -8,10 +8,10 @@
     import EmojiPicker from "svelte-emoji-picker";
 	import { onDestroy, onMount } from "svelte";
     import type { IPoll, NMessage } from "$lib/data/types";
-    import Markdown from 'svelte-markdown';
+    import { readPoll } from '$lib/utils/loungeText';
+    import LoungeText from '$lib/component/lounge/LoungeText.svelte';
     import { getImageUrl } from '$lib/utils/functions';
     import { supabaseImageUrl } from '$lib/data/constants';
-    import ExternalLink from '$lib/component/ExternalLink.svelte';
 	import { showConfetti } from '../../../../stores/collection';
 	import { toast } from '@zerodevx/svelte-toast';
     import ImageModal from '$lib/component/ui/ImageModal.svelte';
@@ -23,7 +23,7 @@
     export let showComments = false;
     export let nfds: AggregatedNFD[] = [];
 
-    $: poll = message.poll;
+    $: poll = readPoll(message.poll);
     $: canVote = (poll && poll.voted === undefined && (!poll.endTime || new Date(poll.endTime) > new Date()) && (canComment || poll.publicVoting));
 
     let totalVotes = 0;
@@ -38,7 +38,7 @@
         }
         
         if (poll?.endTime && new Date(poll.endTime) < new Date()) {
-            if (poll.votes) {
+            if (poll.votes && Object.keys(poll.votes).length) {
                 // pollWinner = record with highest number in poll.votes
                 pollWinner = Number(Object.entries(poll.votes).reduce((a, b) => a[1] > b[1] ? a : b)[0]);
             }
@@ -240,8 +240,8 @@
                 </div>
 
                 <!-- Message Content -->
-                <div class="prose prose-sm dark:prose-invert max-w-none">
-                    <Markdown source={message.message} renderers={{ link: ExternalLink }} />
+                <div class="prose prose-sm dark:prose-invert max-w-none [overflow-wrap:anywhere]">
+                    <LoungeText source={message.message} />
                     {#if message.images}
                         <div class="grid gap-2 mt-4 grid-cols-3">
                             {#each message.images as image}
@@ -387,8 +387,8 @@
                                                 {timeSince(comment.timestamp)}
                                             </span>
                                         </div>
-                                        <div class="prose prose-sm dark:prose-invert max-w-none mb-3">
-                                            <Markdown source={comment.comment} renderers={{ link: ExternalLink }} />
+                                        <div class="prose prose-sm dark:prose-invert max-w-none [overflow-wrap:anywhere] mb-3">
+                                            <LoungeText source={comment.comment} />
                                         </div>
                                         <Reactions comment={comment} message={message} />
                                     </div>
