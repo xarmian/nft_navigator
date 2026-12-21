@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import type { PageData } from './$types';
 	import {
@@ -44,6 +44,12 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let waiting: Partial<IndexState> = {};
 	onDestroy(() => clearTimeout(timer));
+	// Somebody who follows a link or goes back has left the change that was still waiting.
+	beforeNavigate(({ type }) => {
+		if (type === 'goto') return;
+		clearTimeout(timer);
+		waiting = {};
+	});
 
 	// Typing waits for a pause. Another change in the meantime takes the typed text along.
 	function change(next: Partial<IndexState>, wait = 0) {

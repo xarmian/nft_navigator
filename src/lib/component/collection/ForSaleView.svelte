@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { viewPath } from '$lib/market/collections';
 	import type { Piece } from '$lib/market/piece';
@@ -43,6 +43,12 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let waiting: Partial<Choice> = {};
 	onDestroy(() => clearTimeout(timer));
+	// Somebody who follows a link or goes back has left the change that was still waiting.
+	beforeNavigate(({ type }) => {
+		if (type === 'goto') return;
+		clearTimeout(timer);
+		waiting = {};
+	});
 
 	function change(next: Partial<Choice>, wait = 0) {
 		waiting = { ...waiting, ...next };
