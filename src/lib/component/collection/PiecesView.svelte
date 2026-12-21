@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import type { Token } from '$lib/data/types';
 	import { selectedWallet } from '$lib/wallet';
 	import { isBurned } from '$lib/utils/collectionTabs';
@@ -85,6 +85,13 @@
 			if (asked === wanted) asked = null;
 		}, wait);
 	}
+
+	// Somebody who follows a link or goes back has left the change that was still waiting.
+	beforeNavigate(({ type }) => {
+		if (type === 'goto') return;
+		clearTimeout(timer);
+		asked = null;
+	});
 
 	const setTrait = (name: string, value: string) =>
 		change({ traits: { ...(asked ?? query).traits, [name]: value } });
