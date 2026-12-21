@@ -783,7 +783,7 @@ console.log(currentTab);
             </div>
         </div>
         {#if multiselectMode}
-            <div class="fixed bottom-0 right-0 p-4 flex space-x-2 z-10">
+            <div class="fixed bottom-[var(--bottom-bar)] right-0 p-4 flex space-x-2 z-10">
                 <button class="bg-blue-500 text-white rounded-lg p-2" on:click={() => clearMultiSelectMode()}>
                     Cancel
                 </button>
