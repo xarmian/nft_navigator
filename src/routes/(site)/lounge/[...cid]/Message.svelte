@@ -8,6 +8,7 @@
     import EmojiPicker from "svelte-emoji-picker";
 	import { onDestroy, onMount } from "svelte";
     import type { IPoll, NMessage } from "$lib/data/types";
+    import { readPoll } from '$lib/utils/loungeText';
     import LoungeText from '$lib/component/lounge/LoungeText.svelte';
     import { getImageUrl } from '$lib/utils/functions';
     import { supabaseImageUrl } from '$lib/data/constants';
@@ -22,7 +23,7 @@
     export let showComments = false;
     export let nfds: AggregatedNFD[] = [];
 
-    $: poll = message.poll;
+    $: poll = readPoll(message.poll);
     $: canVote = (poll && poll.voted === undefined && (!poll.endTime || new Date(poll.endTime) > new Date()) && (canComment || poll.publicVoting));
 
     let totalVotes = 0;
@@ -37,7 +38,7 @@
         }
         
         if (poll?.endTime && new Date(poll.endTime) < new Date()) {
-            if (poll.votes) {
+            if (poll.votes && Object.keys(poll.votes).length) {
                 // pollWinner = record with highest number in poll.votes
                 pollWinner = Number(Object.entries(poll.votes).reduce((a, b) => a[1] > b[1] ? a : b)[0]);
             }

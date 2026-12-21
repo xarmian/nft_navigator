@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { safeImage, safeLink } from './loungeText.ts';
+import { readPoll, readPost, safeImage, safeLink } from './loungeText.ts';
 
 test('a link opens a web page, a mail address or a page of this site', () => {
 	assert.equal(safeLink('https://voi.network/a?b=1#c'), 'https://voi.network/a?b=1#c');
@@ -41,15 +41,45 @@ test('a picture comes from a web address', () => {
 	}
 });
 
-test('posts and comments are both shown through LoungeText, which shows tags as text', () => {
+test('a post is read into parts, and mail addresses stay as they are', () => {
+	const [paragraph] = readPost('Hi **you**, bob@voi.network') ?? [];
+	assert.equal(paragraph.type, 'paragraph');
+	assert.match(JSON.stringify(paragraph), /"href":"mailto:bob@voi.network"/);
+	assert.equal(readPost('')?.length, 0);
+});
+
+test('a post that is very long or deeply nested is shown as it was typed', () => {
+	assert.ok(readPost('a'.repeat(4000)));
+	assert.equal(readPost('a'.repeat(4001)), null);
+	assert.ok(readPost('> '.repeat(5) + 'a'));
+	assert.ok(readPost('- a\n  - b\n    - c\n      - d'));
+	for (const mark of ['>', '- ', '> ', '1. ']) {
+		assert.equal(readPost(mark.repeat(1000) + 'a'), null, mark);
+	}
+});
+
+test('a poll without answers is no poll', () => {
+	const poll = { options: { 0: 'Yes' }, endTime: '', voteWeight: 'wallet', publicVoting: false };
+	assert.equal(readPoll(poll as never), poll);
+	for (const bad of [null, undefined, {}, { options: null }, { options: 'x' }, 'x', 7]) {
+		assert.equal(readPoll(bad as never), undefined, JSON.stringify(bad));
+	}
+});
+
+test('posts and comments are shown through LoungeText and its own parts', () => {
 	const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 	const message = read('../../routes/(site)/lounge/[...cid]/Message.svelte');
 	assert.equal(message.match(/<LoungeText\b/g)?.length, 2);
 	assert.doesNotMatch(message, /svelte-markdown|@html/);
-	const text = read('../component/lounge/LoungeText.svelte');
-	assert.match(text, /{ html: LoungeHtml, image: LoungeImage, link: LoungeLink }/);
-	assert.match(text, /<Markdown {source} renderers={renderers\b/);
-	assert.match(read('../component/lounge/LoungeLink.svelte'), /safeLink\(href\)/);
-	assert.match(read('../component/lounge/LoungeImage.svelte'), /safeImage\(href\)/);
-	assert.doesNotMatch(read('../component/lounge/LoungeHtml.svelte'), /@html/);
+	const part = (name: string) => read(`../component/lounge/Lounge${name}.svelte`);
+	const text = part('Text');
+	for (const name of ['Code', 'Html', 'Image', 'Link']) {
+		assert.match(text, new RegExp(`${name.toLowerCase()}: Lounge${name}\\b`));
+		assert.doesNotMatch(part(name), /@html/);
+	}
+	assert.match(text, /<Markdown source={parts\b[^>]* renderers={renderers\b/);
+	assert.match(part('Link'), /link = \$derived\(safeLink\(href\)\)[^]*{#if link}[^]*href={link}/);
+	assert.match(part('Image'), /src = \$derived\(safeImage\(href\)\)[^]*{#if src}[^]*<img {src}/);
+	assert.doesNotMatch(part('Code'), /class/);
+	assert.match(message, /poll = readPoll\(message\.poll\)/);
 });
