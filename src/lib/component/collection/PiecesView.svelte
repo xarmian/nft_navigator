@@ -72,20 +72,22 @@
 	const hasFilters = $derived(filtered || query.rarity || burned > 0 || (pieces ?? FEW + 1) > FEW);
 	let traitsOpen = $state(untrack(() => chosen > 0));
 
-	let waiting: Partial<PieceQuery> = {};
+	/** What was asked for and is not on the page yet. The next change builds on it. */
+	let asked: PieceQuery | null = null;
 
 	function change(next: Partial<PieceQuery>, wait = 0) {
-		waiting = { ...waiting, ...next };
+		const wanted: PieceQuery = { ...(asked ?? query), ...next, page: 1 };
+		asked = wanted;
 		clearTimeout(timer);
-		timer = setTimeout(() => {
-			const url = piecesUrl(contractId, { ...query, ...waiting, page: 1 });
-			waiting = {};
-			void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+		timer = setTimeout(async () => {
+			const url = piecesUrl(contractId, wanted);
+			await goto(url, { replaceState: true, keepFocus: true, noScroll: true }).catch(() => {});
+			if (asked === wanted) asked = null;
 		}, wait);
 	}
 
 	const setTrait = (name: string, value: string) =>
-		change({ traits: { ...query.traits, ...waiting.traits, [name]: value } });
+		change({ traits: { ...(asked ?? query).traits, [name]: value } });
 	const clear = () => change({ text: '', traits: {}, show: 'all' });
 	const pageUrl = (page: number) => piecesUrl(contractId, { ...query, page }) + '#pieces';
 

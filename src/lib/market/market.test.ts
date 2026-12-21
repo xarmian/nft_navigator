@@ -359,3 +359,16 @@ test('text colors meet WCAG AA on both backgrounds in both themes', () => {
 		assert.ok(contrast(colors['magenta-contrast'], colors.magenta) >= 4.5, `${theme} buttons`);
 	}
 });
+
+test('a piece whose traits are no text can be read', () => {
+	const odd = { toString: 1, valueOf: 1 };
+	const read = (metadata: object) =>
+		pieces.pieceFromToken({ metadata: JSON.stringify(metadata) } as never, 5, '1').traits;
+	assert.deepEqual(read({ properties: { a: odd, b: 2 } }), [
+		'a: {"toString":1,"valueOf":1}',
+		'b: 2'
+	]);
+	assert.deepEqual(read({ attributes: [{ trait_type: odd, value: odd }] }), [
+		'{"toString":1,"valueOf":1}: {"toString":1,"valueOf":1}'
+	]);
+});

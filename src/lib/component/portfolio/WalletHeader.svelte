@@ -2,6 +2,7 @@
 	import { toast } from '@zerodevx/svelte-toast';
 	import { shortAddress } from '$lib/market/piece';
 	import type { Profile } from '$lib/market/walletLoad';
+	import { uniqueLinks } from '$lib/market/collections';
 	import { profileHandle, webUrl } from '$lib/market/wallets';
 	import Art from '$lib/component/piece/Art.svelte';
 
@@ -14,13 +15,15 @@
 	const x = $derived(profileHandle(about?.['com.twitter']));
 	const github = $derived(profileHandle(about?.['com.github']));
 	const site = $derived(webUrl(about?.url));
-	const links = $derived([
-		...(site ? [{ name: new URL(site).host.replace(/^www\./, ''), href: site }] : []),
-		...(x ? [{ name: `@${x} on X`, href: `https://x.com/${x}` }] : []),
-		...(github ? [{ name: `${github} on GitHub`, href: `https://github.com/${github}` }] : []),
-		{ name: 'Voi explorer', href: `https://explorer.voi.network/explorer/account/${wallet}` },
-		{ name: 'Voi Rewards', href: `https://voirewards.com/wallet/${wallet}` }
-	]);
+	const links = $derived(
+		uniqueLinks([
+			...(site ? [{ name: new URL(site).host.replace(/^www\./, ''), href: site }] : []),
+			...(x ? [{ name: `@${x} on X`, href: `https://x.com/${x}` }] : []),
+			...(github ? [{ name: `${github} on GitHub`, href: `https://github.com/${github}` }] : []),
+			{ name: 'Voi explorer', href: `https://explorer.voi.network/explorer/account/${wallet}` },
+			{ name: 'Voi Rewards', href: `https://voirewards.com/wallet/${wallet}` }
+		])
+	);
 
 	async function copyAddress() {
 		try {

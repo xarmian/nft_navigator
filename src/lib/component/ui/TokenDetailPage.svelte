@@ -677,7 +677,7 @@
 									: 'buy'}.
 							</p>
 						{/if}
-						<BuyButton ready={!!$selectedWallet && !watching} bid={isBid} {price} onconnect={onRequestWallet} onbuy={open?.source !== 'arcpay' ? buyToken : buyArcpay} class="mt-4 w-full {isModal ? '' : 'max-lg:hidden'}" />
+						<BuyButton ready={!!$selectedWallet && !watching} bid={isBid} {price} onconnect={onRequestWallet} onbuy={open?.source !== 'arcpay' ? buyToken : buyArcpay} class="mt-4 w-full {isModal || mine || helper ? '' : 'max-lg:hidden'}" />
 					{/if}
 
 					{#if showMenuIcon && (mine || helper)}

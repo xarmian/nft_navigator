@@ -63,13 +63,19 @@ async function withinNameTimeout<T>(request: Promise<T[]>): Promise<T[]> {
 	}
 }
 
+/** A page does not wait longer for a currency, and says that the price is not known. */
+const UNIT_TIMEOUT = 4000;
+
 /** Undefined for VOI, which every price is in unless it says otherwise. */
 export async function unitReader(currencies: number[]) {
 	const units = new Map<number, Unit | null | undefined>();
 	await Promise.all(
 		[...new Set(currencies)].map(async (id) => {
 			if (id === 0) return;
-			const currency = await getCurrency(id).catch(() => null);
+			const currency = await Promise.race([
+				getCurrency(id).catch(() => null),
+				new Promise<null>((resolve) => setTimeout(resolve, UNIT_TIMEOUT, null))
+			]);
 			units.set(
 				id,
 				!currency

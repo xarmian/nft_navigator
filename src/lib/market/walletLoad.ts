@@ -267,7 +267,9 @@ export async function loadHoldings(
 		cursor = body['next-token'] ?? null;
 		if (!cursor) break;
 	}
-	const pieces = tokens
+	// A piece that moves while the pages load can be on two of them.
+	const unique = new Map(tokens.map((token) => [`${token.contractId}_${token.tokenId}`, token]));
+	const pieces = [...unique.values()]
 		.filter((token) => !isHidden(Number(token.contractId)) && String(token.isBurned) !== 'true')
 		.map((token) => ({ ...heldPiece(token), owner: undefined }));
 	await nameEnvoiPieces(pieces);

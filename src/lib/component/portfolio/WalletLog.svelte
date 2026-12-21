@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import { orNull } from '$lib/market/load';
 	import { pieceKey, piecePath, shortAddress } from '$lib/market/piece';
 	import { loadWalletLog, type WalletLog } from '$lib/market/walletLoad';
@@ -69,7 +70,7 @@
 
 	{#if groups.length}
 		<ol class="border-t border-ink">
-			{#each groups as { first: entry, entries: same } (entry.transactionId + pieceKey(entry) + entry.from)}
+			{#each withEachKeys(groups, ({ first }) => first.transactionId + pieceKey(first) + first.from) as { item: { first: entry, entries: same }, key } (key)}
 				{@const action = walletAction(entry, wallet)}
 				{@const piece = pieces[pieceKey(entry)]}
 				{@const other = entry.from === wallet ? entry.to : entry.from}

@@ -2,7 +2,7 @@ import type { ICollection, ISale, ITransfer } from '$lib/utils/mimir';
 import type { CollectionRow, Piece } from './piece';
 import type { Unit } from './price';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { holderCount, isArt, isNameToken, pieceKey, topCollections } from './piece.ts';
+import { holderCount, isArt, isNameToken, pieceKey, plain, topCollections } from './piece.ts';
 export { holderCount };
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { parseMetadataObject } from '../utils/collectionSort.ts';
@@ -242,7 +242,8 @@ export function countTraits(tokens: { metadata?: unknown }[]): TraitCounts {
 			continue;
 		for (const [name, value] of Object.entries(properties)) {
 			const values = counts.get(name) ?? new Map<string, number>();
-			counts.set(name, values.set(String(value), (values.get(String(value)) ?? 0) + 1));
+			const text = plain(value);
+			counts.set(name, values.set(text, (values.get(text) ?? 0) + 1));
 		}
 	}
 	return Object.fromEntries(
@@ -265,6 +266,11 @@ export function mintingNow(state: State, now: number): Minting | null {
 }
 
 export type OutsideLink = { label: string; href: string };
+
+/** People enter the same page twice, and a list on a page may show each address once. */
+export function uniqueLinks<T extends { href: string }>(links: T[]): T[] {
+	return links.filter((link, index) => links.findIndex(({ href }) => href === link.href) === index);
+}
 
 /** A value of a profile, which can be anything, when it is text. */
 const written = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -289,7 +295,7 @@ export function creatorLinks(metadata: Record<string, string | undefined> | unde
 	if (x) links.push({ label: `@${x} on X`, href: `https://x.com/${x}` });
 	const github = handle(metadata?.['com.github'], /^(https?:\/\/)?(www\.)?github\.com\//i);
 	if (github) links.push({ label: `${github} on GitHub`, href: `https://github.com/${github}` });
-	return links;
+	return uniqueLinks(links);
 }
 
 /**

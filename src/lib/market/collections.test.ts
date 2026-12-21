@@ -324,3 +324,23 @@ test('a number finds a burned piece only among the burned ones', () => {
 	assert.equal(c.belongsInView({ isBurned: false, owner: 'A' }, 'mine', 'A'), true);
 	assert.equal(c.belongsInView({ isBurned: false, owner: 'A' }, 'mine', 'B'), false);
 });
+
+test('a profile that names the same page twice gives one link', () => {
+	const links = c.creatorLinks({
+		url: 'https://x.com/foo',
+		'com.twitter': '@foo',
+		'com.github': 'foo'
+	} as never);
+	assert.deepEqual(
+		links.map((link) => link.href),
+		['https://x.com/foo', 'https://github.com/foo']
+	);
+});
+
+test('traits that are no text are counted and do not throw', () => {
+	const odd = { properties: { a: { toString: 1, valueOf: 1 }, b: null } };
+	assert.deepEqual(
+		{ ...c.countTraits([{ metadata: odd }]).a },
+		{ '{"toString":1,"valueOf":1}': 1 }
+	);
+});

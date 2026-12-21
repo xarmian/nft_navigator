@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import type { LogEntry } from '$lib/market/wallets';
 
 	export type History = { entries: LogEntry[]; names: Record<string, string> };
@@ -81,7 +82,7 @@
 		<p class="border-t border-ink pt-3 text-ink-2">Nothing is recorded for this piece yet.</p>
 	{:else}
 		<ol class="border-t border-ink">
-			{#each entries as entry (entry.transactionId + entry.from + entry.to)}
+			{#each withEachKeys(entries, (entry) => entry.transactionId + entry.from + entry.to) as { item: entry, key } (key)}
 				<li
 					class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-b border-rule py-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto_5.5rem]"
 				>

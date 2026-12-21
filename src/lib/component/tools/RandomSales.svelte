@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import type { Sale } from '$lib/data/types';
 	import { algodClient } from '$lib/utils/algod';
 	import { indexerBaseURL } from '$lib/utils/indexer';
@@ -169,7 +170,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each sales as sale (sale.transactionId + '_' + sale.collectionId + '_' + sale.tokenId)}
+				{#each withEachKeys(sales, (sale) => `${sale.transactionId}_${sale.collectionId}_${sale.tokenId}`) as { item: sale, key } (key)}
 					<tr class="border-b border-rule {sale.seller === winner ? 'bg-water font-medium' : ''}">
 						<td class="whitespace-nowrap py-2 pr-4">
 							<a

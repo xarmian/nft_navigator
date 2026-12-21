@@ -82,15 +82,20 @@ function metadataOf(token: { metadata?: unknown } | null | undefined): Record<st
 	return raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
 }
 
+/** A value from the data of a piece as text. Anyone can write anything there. */
+export function plain(value: unknown): string {
+	return value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
 function traitsOf(metadata: Record<string, unknown>): string[] {
 	const properties = metadata.properties;
 	if (properties !== null && typeof properties === 'object' && !Array.isArray(properties)) {
-		return Object.entries(properties).map(([key, value]) => `${key}: ${value}`);
+		return Object.entries(properties).map(([key, value]) => `${key}: ${plain(value)}`);
 	}
 	if (Array.isArray(metadata.attributes)) {
 		return metadata.attributes
 			.filter((entry) => entry !== null && typeof entry === 'object')
-			.map((entry) => `${entry.trait_type}: ${entry.value}`);
+			.map((entry) => `${plain(entry.trait_type)}: ${plain(entry.value)}`);
 	}
 	return [];
 }

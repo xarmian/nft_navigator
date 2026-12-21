@@ -3,7 +3,7 @@ import type { Token } from '$lib/data/types';
 import type { Piece } from './piece';
 import type { Unit } from './price';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { isArt, pieceFromToken } from './piece.ts';
+import { isArt, pieceFromToken, plain } from './piece.ts';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { parseMetadataObject } from '../utils/collectionSort.ts';
 
@@ -239,12 +239,12 @@ export function traitList(
 			: Array.isArray(attributes)
 				? attributes
 						.filter((entry) => entry !== null && typeof entry === 'object')
-						.map((entry): [string, unknown] => [String(entry.trait_type ?? ''), entry.value])
+						.map((entry): [string, unknown] => [plain(entry.trait_type ?? ''), entry.value])
 				: [];
 	return pairs
 		.filter(([, value]) => value !== null && value !== undefined && value !== '')
 		.map(([name, raw]) => {
-			const value = typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
+			const value = plain(raw);
 			const count = Number(counts?.[name]?.[value]);
 			const known = Number.isFinite(count) && count > 0 && count <= supply;
 			return { name, value, count: known ? count : null, share: known ? count / supply : null };

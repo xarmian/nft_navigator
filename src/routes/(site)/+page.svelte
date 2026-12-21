@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import type { PageData } from './$types';
 	import { piecePath } from '$lib/market/piece';
 	import { NO_FILTERS, saleUrl } from '$lib/market/saleFilters';
@@ -82,7 +83,7 @@
 		<p class="text-ink-2">No sales yet.</p>
 	{:else}
 		<ul class="grid border-t border-ink lg:grid-cols-2 lg:gap-x-12">
-			{#each data.sales as sale (sale.piece.contractId + '_' + sale.piece.tokenId + '_' + sale.soldAt)}
+			{#each withEachKeys(data.sales, (sale) => `${sale.piece.contractId}_${sale.piece.tokenId}_${sale.soldAt}`) as { item: sale, key } (key)}
 				<li class="min-w-0 border-b border-rule">
 					<a href={piecePath(sale.piece)} class="group flex items-center gap-4 py-3">
 						<span class="h-16 w-16 shrink-0">

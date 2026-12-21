@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withEachKeys } from '$lib/utils/eachKeys';
 	import type { Pictures } from '$lib/market/collectionLoad';
 	import { viewPath, type LogEntry, type LogGroup } from '$lib/market/collections';
 	import { pieceKey, piecePath, shortAddress } from '$lib/market/piece';
@@ -34,7 +35,7 @@
 {/snippet}
 
 <ul class="border-t border-ink">
-	{#each groups as group (group.id + '_' + pieceKey(group))}
+	{#each withEachKeys(groups, (group) => group.id + '_' + pieceKey(group)) as { item: group, key } (key)}
 		{@const picture = pictures[pieceKey(group)]}
 		<li class="flex items-start gap-4 border-b border-rule py-3">
 			<a href={piecePath(group)} class="h-16 w-16 shrink-0" tabindex="-1" aria-hidden="true">
@@ -76,7 +77,7 @@
 								>and {group.others.length} more</summary
 							>
 							<p class="flex flex-wrap gap-x-4 pb-1">
-								{#each group.others as entry (entry.id + '_' + pieceKey(entry))}
+								{#each withEachKeys(group.others, (entry) => entry.id + '_' + pieceKey(entry)) as { item: entry, key } (key)}
 									<a
 										href={piecePath(entry)}
 										class="inline-flex min-h-[44px] items-center hover:text-magenta hover:underline sm:min-h-[32px]"

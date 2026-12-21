@@ -61,6 +61,8 @@ export const getCurrency = async (assetId: number, forMarket: boolean = false): 
             const name = await ctc.arc200_name();
             const symbol = await ctc.arc200_symbol();
             const total = await ctc.arc200_totalSupply();
+            // Without these a price would be shown wrong, and the answer is kept.
+            if (!decimals.success || !symbol.success) throw new Error('The currency could not be read.');
 
             const currency = {
                 assetId: assetId,
