@@ -10,18 +10,33 @@
 		eager?: boolean;
 		/** The one large piece on a wall. */
 		lead?: boolean;
+		/** Width divided by height of the picture, to shape the slot of a large piece to it. */
+		ratio?: number | null;
+		/** On the page of its own collection, where naming the collection says nothing. */
+		within?: boolean;
+		/** One more line, such as a rank or when the piece was minted. */
+		note?: string;
 	};
 
-	let { piece, width = 480, eager = false, lead = false }: Props = $props();
+	let {
+		piece,
+		width = 480,
+		eager = false,
+		lead = false,
+		ratio = null,
+		within = false,
+		note = ''
+	}: Props = $props();
 </script>
 
 <a href={piecePath(piece)} class="group flex h-full min-w-0 flex-col text-ink">
-	<!-- The large picture fills what its caption leaves, without setting the height of the row. -->
+	<!-- The slot has its shape before the picture arrives. Tall pictures stay inside a square. -->
 	<span
-		class="relative block aspect-square w-full {lead ? 'xl:aspect-auto xl:min-h-0 xl:flex-1' : ''}"
+		class="relative block aspect-square w-full"
+		style:aspect-ratio={lead && ratio && ratio > 1 ? ratio : undefined}
 	>
 		<span class="absolute inset-0">
-			<Art image={piece.image} metadataURI={piece.metadataURI} {width} {eager} mat={lead} />
+			<Art image={piece.image} metadataURI={piece.metadataURI} {width} {eager} />
 		</span>
 	</span>
 	<span
@@ -32,7 +47,9 @@
 		<span class="block truncate font-medium group-hover:underline" title={piece.name}
 			>{piece.name}</span
 		>
-		<span class="block truncate italic text-ink-2">{piece.collection}</span>
+		{#if !within}
+			<span class="block truncate italic text-ink-2">{piece.collection}</span>
+		{/if}
 		{#if piece.price !== undefined}
 			<span class="mt-1 block truncate font-semibold tabular-nums text-magenta">
 				{piece.unit === null ? 'See price' : formatPrice(piece.price, piece.unit)}
@@ -41,6 +58,9 @@
 			<span class="mt-1 block truncate text-sm text-ink-2">
 				Held by {piece.ownerName ?? shortAddress(piece.owner)}
 			</span>
+		{/if}
+		{#if note}
+			<span class="block truncate text-sm text-ink-2">{note}</span>
 		{/if}
 	</span>
 </a>

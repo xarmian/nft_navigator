@@ -8,6 +8,8 @@ import {
 	orNull,
 	unitReader
 } from '$lib/market/load';
+import { collectionEntries } from '$lib/market/collections';
+import { closestToSquare, pictureRatio } from '$lib/market/picture';
 import {
 	collectionName,
 	isArt,
@@ -43,6 +45,13 @@ export const load = async ({ fetch }: ServerLoadEvent) => {
 		collection: collectionName(known.get(piece.contractId), piece.collection, piece.contractId)
 	});
 	const unitOf = await unitReader(sales?.map((sale) => Number(sale.currency)) ?? []);
+	const wall = mixPieces(
+		listed?.filter((piece) => isArt(piece.contractId) && piece.image) ?? [],
+		{ count: 9, perCollection: 1, seed: daySeed(now) }
+	).map(card);
+	// The large slot is square, so it goes to the piece that fills it best.
+	const ratios = await Promise.all(wall.map((piece) => pictureRatio(fetch, piece.image)));
+	const lead = closestToSquare(ratios);
 	const prices = listed?.filter((p) => p.unit === undefined).map((p) => p.price ?? 0) ?? [];
 
 	return {
@@ -51,13 +60,10 @@ export const load = async ({ fetch }: ServerLoadEvent) => {
 			description: 'Look at, buy and manage NFTs on the Voi network.'
 		},
 		now,
-		collectionCount:
-			collections?.filter((c) => c.firstToken && !isHidden(Number(c.contractId))).length ?? null,
+		collectionCount: collections && collectionEntries(collections, null).length,
 		market: listed && {
-			wall: mixPieces(
-				listed.filter((piece) => isArt(piece.contractId) && piece.image),
-				{ count: 9, perCollection: 1, seed: daySeed(now) }
-			).map(card),
+			wall: wall.length ? [wall[lead], ...wall.filter((_, index) => index !== lead)] : [],
+			leadRatio: ratios[lead] ?? null,
 			total: listed.length,
 			collections: new Set(listed.map((piece) => piece.contractId)).size,
 			budget: [...countWithin(prices, BUDGET_STOPS), listed.length]

@@ -25,6 +25,7 @@ export type Piece = {
 	/** Set only when the price is not in VOI. Null means the currency could not be read. */
 	unit?: Unit | null;
 	listedAt?: number;
+	mintedAt?: number;
 	traits?: string[];
 };
 

@@ -52,6 +52,7 @@
 					<PieceCard
 						{piece}
 						lead={index === 0}
+						ratio={index === 0 ? market.leadRatio : null}
 						width={index === 0 ? 1000 : 480}
 						eager={index < 9}
 					/>
@@ -129,7 +130,14 @@
 		{:else}
 			<ul class="grid grid-cols-2 gap-x-4 gap-y-7 md:grid-cols-3 lg:gap-x-6 xl:grid-cols-6">
 				{#each data.fresh as piece (piece.contractId + '_' + piece.tokenId)}
-					<li class="min-w-0"><PieceCard {piece} /></li>
+					<li class="min-w-0">
+						<PieceCard
+							{piece}
+							note={piece.mintedAt
+								? `Minted ${when(piece.mintedAt, data.now).replace('Just', 'just')}`
+								: ''}
+						/>
+					</li>
 				{/each}
 			</ul>
 		{/if}

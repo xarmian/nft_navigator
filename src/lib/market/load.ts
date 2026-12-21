@@ -158,12 +158,15 @@ export async function loadNewPieces(
 	});
 	const used = new Map<number, number>();
 	const ids: string[] = [];
+	const mintedAt = new Map<string, number>();
 	for (const transfer of transfers) {
 		const contractId = Number(transfer.contractId);
 		const already = used.get(contractId) ?? 0;
 		if (!isArt(contractId) || already >= perCollection) continue;
 		used.set(contractId, already + 1);
-		ids.push(`${contractId}_${transfer.tokenId}`);
+		const id = `${contractId}_${transfer.tokenId}`;
+		ids.push(id);
+		mintedAt.set(id, Number(transfer.timestamp));
 		// A few spares, in case some have no picture or were burned.
 		if (ids.length === count * 3) break;
 	}
@@ -178,6 +181,7 @@ export async function loadNewPieces(
 			pieceFromToken(token, Number(token.contractId), token.tokenId, { name: token.collectionName })
 		)
 		.filter((piece) => piece.image && !isNameToken(piece))
+		.map((piece) => ({ ...piece, mintedAt: mintedAt.get(pieceKey(piece)) }))
 		.sort((a, b) => ids.indexOf(pieceKey(a)) - ids.indexOf(pieceKey(b)))
 		.slice(0, count);
 }
