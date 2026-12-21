@@ -33,7 +33,7 @@ const MOST_ANSWERS = 50;
 
 /** At least as many cells as any table in the text can have, without reading it as one. */
 function cellsAtMost(source: string): number {
-	const lines = source.split('\n');
+	const lines = source.split(/\r\n|\r|\n/);
 	const bars = lines.reduce((most, line) => Math.max(most, line.split('|').length - 1), 0);
 	return bars ? (bars + 1) * lines.length : 0;
 }
