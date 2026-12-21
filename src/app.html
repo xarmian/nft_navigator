@@ -3,13 +3,26 @@
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.ico" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 		<meta name="type" property="og:type" content="website" />
 		<meta name="image" property="og:image" content="%sveltekit.assets%/android-chrome-512x512.png" />
 		<meta name="author" content="@xarmian" />
+		<script>
+			// Set the theme before anything is drawn. A saved choice wins over the system setting.
+			(function () {
+				var saved = null;
+				try {
+					saved = localStorage.getItem('color-theme');
+				} catch (e) {}
+				var dark = saved
+					? saved === 'dark'
+					: window.matchMedia('(prefers-color-scheme: dark)').matches;
+				document.documentElement.classList.toggle('dark', dark);
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
-	<body class="bg-white dark:bg-gray-900">
+	<body>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 	<script async src="https://www.googletagmanager.com/gtag/js?id=G-ZQ4VMTZEHJ"></script>

@@ -1,6 +1,143 @@
+@import '@fontsource-variable/instrument-sans/wght.css';
+@import '@fontsource-variable/instrument-sans/wght-italic.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Colors follow a paper sea chart: white land, pale water, dark ink, and magenta for what the
+ * navigator acts on (links, buttons, the selected filter, a price you can buy at). Nothing
+ * decorative is magenta. Channels are space separated so Tailwind can add an alpha.
+ */
+@layer base {
+    :root {
+        color-scheme: light;
+        --ground: 255 255 255;
+        --water: 225 238 246;
+        --ink: 16 34 46;
+        --ink-2: 70 90 104;
+        --rule: 178 198 210;
+        --magenta: 168 18 118;
+        --magenta-contrast: 255 255 255;
+        --good: 22 101 62;
+        --bad: 173 33 26;
+
+        /* Room the phone navigation takes at the bottom of the screen. */
+        --bottom-bar: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+
+        /* The wallet picker reads its own variables. */
+        --avm-font-family: 'Instrument Sans Variable', system-ui, sans-serif;
+        --avm-color-primary: var(--magenta);
+        --avm-color-primary-hover: var(--magenta);
+        --avm-color-primary-active: var(--magenta);
+        --avm-color-on-primary: var(--magenta-contrast);
+        --avm-color-success: var(--good);
+        --avm-color-error: var(--bad);
+        --avm-bg-primary: var(--ground);
+        --avm-bg-secondary: var(--ground);
+        --avm-bg-tertiary: var(--water);
+        --avm-bg-hover: var(--water);
+        --avm-bg-active: var(--water);
+        --avm-text-primary: var(--ink);
+        --avm-text-secondary: var(--ink-2);
+        --avm-text-tertiary: var(--ink-2);
+        --avm-text-muted: var(--ink-2);
+        --avm-border-color: var(--rule);
+        --avm-border-focus: var(--magenta);
+        --avm-border-error: var(--bad);
+        --avm-radius-sm: 0;
+        --avm-radius-md: 0;
+        --avm-radius-lg: 0;
+        --avm-radius-xl: 0;
+        --avm-radius-2xl: 0;
+        --avm-shadow-sm: none;
+        --avm-shadow-md: none;
+        --avm-shadow-lg: none;
+        --avm-shadow-xl: none;
+    }
+
+    .dark {
+        color-scheme: dark;
+        --ground: 6 21 30;
+        --water: 12 36 49;
+        --ink: 229 238 243;
+        --ink-2: 158 180 192;
+        --rule: 43 74 90;
+        --magenta: 243 122 199;
+        --magenta-contrast: 38 4 26;
+        --good: 111 207 154;
+        --bad: 255 148 138;
+    }
+
+    @media (min-width: 1024px) {
+        :root {
+            --bottom-bar: 0px;
+        }
+    }
+
+    body {
+        @apply bg-ground text-ink;
+    }
+
+    ::selection {
+        background: rgb(var(--ink));
+        color: rgb(var(--ground));
+    }
+
+    :focus-visible {
+        outline: 2px solid rgb(var(--magenta)) !important;
+        outline-offset: 2px;
+    }
+
+    [tabindex='-1']:focus-visible {
+        outline: none !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        ::before,
+        ::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+}
+
+@layer components {
+    /* The checkered scale that frames a chart. */
+    .neatline {
+        height: 7px;
+        border-block: 1px solid rgb(var(--ink));
+        background: repeating-linear-gradient(
+            90deg,
+            rgb(var(--ink)) 0 40px,
+            rgb(var(--ground)) 40px 80px
+        );
+    }
+
+    .frame {
+        @apply mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8;
+    }
+
+    .heading {
+        @apply text-2xl font-normal tracking-tight text-ink sm:text-[1.75rem] sm:leading-9;
+    }
+
+    .action {
+        @apply inline-flex min-h-[44px] items-center gap-1 font-medium text-magenta underline decoration-1 underline-offset-4 hover:decoration-2;
+    }
+
+    .button {
+        @apply inline-flex min-h-[44px] items-center justify-center border border-magenta bg-ground px-5 font-medium text-magenta hover:bg-magenta hover:text-magenta-contrast;
+    }
+
+    .field {
+        @apply h-11 w-full min-w-0 rounded-none border border-ink-2 bg-ground px-3 text-base text-ink placeholder:text-ink-2 hover:border-ink focus:border-ink focus:ring-0;
+    }
+}
 
 .markdown h1 {
     @apply text-3xl font-bold text-gray-800 dark:text-gray-200;
