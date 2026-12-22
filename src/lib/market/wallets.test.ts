@@ -186,6 +186,9 @@ test('royalties are read from the first two bytes', () => {
 	assert.equal(wallets.royaltyPercent(''), 0);
 	assert.equal(wallets.royaltyPercent('not base64!'), 0);
 	assert.equal(wallets.royaltyPercent(undefined), 0);
+	assert.equal(wallets.royaltyPercent('5%'), 0);
+	assert.equal(wallets.royaltyPercent(5), 0);
+	assert.equal(wallets.royaltyPercent([1, 2]), 0);
 });
 
 test('a profile cannot put anything but a web address in a link', () => {

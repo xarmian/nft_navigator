@@ -94,7 +94,10 @@ for (const [label, royalties] of [
 	['a decoded object', { royaltyPoints: 250 }],
 	['a false value', false],
 	['a truncated address', Buffer.alloc(103).toString('base64')],
-	['invalid base64', '!' + encoded]
+	['invalid base64', '!' + encoded],
+	['a percentage as text', '5%'],
+	['a number', 5],
+	['a list of numbers', [1, 2]]
 ] as const) {
 	test(`rejects ${label} before listing`, () => {
 		assert.throws(() => listingMetadata({ royalties }), /invalid royalty data/i);
