@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { beforeNavigate } from '$app/navigation';
 	import type { Token } from '$lib/data/types';
 	import { selectedWallet } from '$lib/wallet';
 	import { isBurned } from '$lib/utils/collectionTabs';
@@ -84,9 +84,7 @@
 		if (next.text !== undefined) typed.value = next.text;
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
-			const url = piecesUrl(contractId, wanted);
-			typed.send(wanted.text);
-			await goto(url, { replaceState: true, keepFocus: true, noScroll: true }).catch(() => {});
+			await typed.open(piecesUrl(contractId, wanted), wanted.text);
 			if (asked === wanted) asked = null;
 		}, wait);
 	}

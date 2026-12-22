@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { afterNavigate } from '$app/navigation';
+import { afterNavigate, goto } from '$app/navigation';
 
 /**
  * The text in a search field whose filter lives in the address. The address follows after a pause
@@ -8,11 +8,13 @@ import { afterNavigate } from '$app/navigation';
  */
 export function typedText(inAddress: () => string) {
 	let value = $state(untrack(inAddress));
-	let sent = '';
+	/** The addresses this field is on its way to. A next one can start before the last is done. */
+	const going = new Set<{ text: string }>();
 
 	afterNavigate(({ type }) => {
 		const text = inAddress();
-		if (type === 'enter' || (type === 'goto' && text === sent)) return;
+		const own = type === 'goto' && [...going].some((one) => one.text === text);
+		if (type === 'enter' || own) return;
 		value = text;
 	});
 
@@ -23,9 +25,12 @@ export function typedText(inAddress: () => string) {
 		set value(text: string) {
 			value = text;
 		},
-		/** Call with the text that is about to go into the address. */
-		send(text: string) {
-			sent = text.trim();
+		/** Opens the address that holds this text, without taking the field from who is typing. */
+		async open(url: string, text: string) {
+			const one = { text: text.trim() };
+			going.add(one);
+			await goto(url, { replaceState: true, keepFocus: true, noScroll: true }).catch(() => {});
+			going.delete(one);
 		}
 	};
 }

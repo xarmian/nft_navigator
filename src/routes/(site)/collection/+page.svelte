@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { beforeNavigate, goto } from '$app/navigation';
+	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/stores';
 	import type { PageData } from './$types';
 	import {
@@ -60,9 +60,8 @@
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			const wanted = { ...index, ...waiting };
-			typed.send(wanted.query);
 			waiting = {};
-			void goto(indexUrl(wanted), { replaceState: true, keepFocus: true, noScroll: true });
+			void typed.open(indexUrl(wanted), wanted.query);
 		}, wait);
 	}
 </script>
