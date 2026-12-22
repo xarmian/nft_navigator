@@ -65,7 +65,6 @@
     //export let quality = 'normal';
 
     let formattedOwner = '';
-    let royaltyPercentage = 0;
     let isTokenOwner = false;
     let isTokenApproved = false;
     let showSendTokenModal = false;
@@ -211,19 +210,6 @@
             getEnvoiNames([lookupToken.approved]).then((names) => {
                 if (token === lookupToken && names[0]?.name) approvedSpender = names[0].name;
             });
-
-            if (token.metadata?.royalties) {
-                const decodedRoyalties = atob(token.metadata?.royalties);
-
-                // Convert the binary string to an array of bytes
-                const bytes = new Uint8Array(decodedRoyalties.length);
-                for (let i = 0; i < decodedRoyalties.length; i++) {
-                    bytes[i] = decodedRoyalties.charCodeAt(i);
-                }
-
-                // Extract the first two bytes and convert them to a number
-                royaltyPercentage = (bytes[0] << 8) | bytes[1];
-            }
 
             // map token.metadata.properties object of the form {"BACKGROUND":"Aquamarine","BODY":"Red","ON BODY":"Scar"}
             // to an array of objects of the form {trait_type: "BACKGROUND", value: "Aquamarine"}
