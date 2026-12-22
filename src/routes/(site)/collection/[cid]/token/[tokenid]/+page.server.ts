@@ -7,7 +7,8 @@ import {
 	loadTokenHistory,
 	loadTokenListing,
 	previewImage,
-	requestListings
+	requestListings,
+	text
 } from '$lib/market/walletLoad';
 import { tokenTitle, traitList } from '$lib/market/wallets';
 
@@ -45,7 +46,7 @@ export const load = async ({ params, fetch }: ServerLoadEvent) => {
 		pageMetaTags: {
 			title: name,
 			description:
-				token.metadata?.description ||
+				text(token.metadata?.description) ||
 				`${name}, a piece of ${collection?.name ?? 'a collection'} on the Voi network.`,
 			imageUrl: previewImage(token.metadata?.envoiMetadata?.avatar ?? token.metadata?.image)
 		}

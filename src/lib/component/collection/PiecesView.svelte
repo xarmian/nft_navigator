@@ -33,6 +33,7 @@
 	} from '$lib/market/collections';
 	import type { Unit } from '$lib/market/price';
 	import { rankTokens } from '$lib/market/rarity';
+	import { typedText } from '$lib/market/typedText.svelte';
 	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
 	import { requestWalletPicker } from '../../../stores/walletPicker';
 	import Pager from './Pager.svelte';
@@ -72,15 +73,19 @@
 	const hasFilters = $derived(filtered || query.rarity || burned > 0 || (pieces ?? FEW + 1) > FEW);
 	let traitsOpen = $state(untrack(() => chosen > 0));
 
+	const typed = typedText(() => query.text);
+
 	/** What was asked for and is not on the page yet. The next change builds on it. */
 	let asked: PieceQuery | null = null;
 
 	function change(next: Partial<PieceQuery>, wait = 0) {
 		const wanted: PieceQuery = { ...(asked ?? query), ...next, page: 1 };
 		asked = wanted;
+		if (next.text !== undefined) typed.value = next.text;
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
 			const url = piecesUrl(contractId, wanted);
+			typed.send(wanted.text);
 			await goto(url, { replaceState: true, keepFocus: true, noScroll: true }).catch(() => {});
 			if (asked === wanted) asked = null;
 		}, wait);
@@ -263,8 +268,8 @@
 					<span class="mb-1.5 block text-sm">Number, name or trait</span>
 					<input
 						type="search"
-						value={query.text}
-						oninput={(event) => change({ text: event.currentTarget.value.trim() }, 400)}
+						value={typed.value}
+						oninput={(event) => change({ text: event.currentTarget.value }, 400)}
 						autocomplete="off"
 						class="field"
 					/>

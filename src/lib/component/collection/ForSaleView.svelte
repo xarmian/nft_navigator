@@ -5,6 +5,7 @@
 	import { viewPath } from '$lib/market/collections';
 	import type { Piece } from '$lib/market/piece';
 	import { filterPieces, NO_FILTERS, SALE_SORTS, type SaleSort } from '$lib/market/saleFilters';
+	import { typedText } from '$lib/market/typedText.svelte';
 	import LoadFailed from '$lib/component/market/LoadFailed.svelte';
 	import Pager from './Pager.svelte';
 	import PieceGrid from './PieceGrid.svelte';
@@ -40,6 +41,7 @@
 		return viewPath(contractId, 'forsale') + (text ? `?${text}` : '');
 	}
 
+	const typed = typedText(() => choice.query);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let waiting: Partial<Choice> = {};
 	onDestroy(() => clearTimeout(timer));
@@ -52,11 +54,13 @@
 
 	function change(next: Partial<Choice>, wait = 0) {
 		waiting = { ...waiting, ...next };
+		if (next.query !== undefined) typed.value = next.query;
 		clearTimeout(timer);
 		timer = setTimeout(() => {
-			const to = url({ ...choice, ...waiting, page: 1 });
+			const wanted = { ...choice, ...waiting, page: 1 };
+			typed.send(wanted.query);
 			waiting = {};
-			void goto(to, { replaceState: true, keepFocus: true, noScroll: true });
+			void goto(url(wanted), { replaceState: true, keepFocus: true, noScroll: true });
 		}, wait);
 	}
 </script>
@@ -68,7 +72,7 @@
 				<span class="mb-1.5 block text-sm">Name or trait</span>
 				<input
 					type="search"
-					value={choice.query}
+					value={typed.value}
 					oninput={(event) => change({ query: event.currentTarget.value }, 250)}
 					autocomplete="off"
 					class="field"

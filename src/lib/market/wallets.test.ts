@@ -198,3 +198,15 @@ test('a profile cannot put anything but a web address in a link', () => {
 	assert.equal(wallets.profileHandle('@corn'), 'corn');
 	assert.equal(wallets.profileHandle('corn/../x'), '');
 });
+
+test('published trait counts keep only what can be counted', () => {
+	const counts = (traitCount: unknown) => wallets.traitCountOf(JSON.stringify({ traitCount }));
+	assert.deepEqual(counts({ Eyes: null, Hat: { Red: 2 } }), { Hat: { Red: 2 } });
+	assert.deepEqual(counts({ Hat: { Red: null, Blue: '3', Green: {}, Pink: 'many' } }), {
+		Hat: { Blue: 3 }
+	});
+	assert.deepEqual(counts({ Hat: 'Red', Eyes: ['Blue'], Fur: {} }), null);
+	assert.equal(counts(['Red']), null);
+	assert.equal(counts('Red'), null);
+	assert.equal(counts(null), null);
+});

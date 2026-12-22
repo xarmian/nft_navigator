@@ -11,12 +11,12 @@ import {
 	countTraits,
 	creatorLinks,
 	holderCount,
-	mintingNow,
-	type TraitCounts
+	mintingNow
 } from '$lib/market/collections';
 import { orNull } from '$lib/market/load';
 import { pictureRatio } from '$lib/market/picture';
 import { collectionName, isArt, isNameToken } from '$lib/market/piece';
+import { traitCountOf } from '$lib/market/wallets';
 import { parseCollectionId } from '$lib/utils/loungeIds';
 import { parseMetadataObject } from '$lib/utils/collectionSort';
 import { getImageUrl } from '$lib/utils/functions';
@@ -61,10 +61,9 @@ export const load = async ({ fetch, params }: ServerLoadEvent) => {
 	const cover = text(found.imageUrl);
 	const pieces = count(found.totalSupply) - count(found.burnedSupply);
 
-	const ownTraits = metadata.traitCount as TraitCounts | null | undefined;
-	const hasTraits = !!ownTraits && Object.keys(ownTraits).length > 0;
+	const ownTraits = traitCountOf(found.metadata);
 	const countable =
-		!hasTraits &&
+		!ownTraits &&
 		!!first.properties &&
 		isArt(contractId) &&
 		!isNameToken({ contractId, name: firstName });
@@ -77,9 +76,7 @@ export const load = async ({ fetch, params }: ServerLoadEvent) => {
 		cover && pieces > 1 ? pictureRatio(fetch, cover) : null,
 		countable
 			? orNull(loadAllTokens(fetch, contractId, { most: 1000 }).then(countTraits))
-			: hasTraits
-				? ownTraits
-				: null
+			: ownTraits
 	]);
 	const creator = people?.[0];
 	const description = text(metadata.description) || text(first.description);

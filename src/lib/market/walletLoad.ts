@@ -79,7 +79,8 @@ export async function loadProfile(wallet: string): Promise<Profile | null> {
 	return (await getEnvoiNames([wallet])).find((entry) => entry.address === wallet) ?? null;
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+/** A value of a piece or a profile, which can be anything, when it is text. */
+export const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 export type TokenCollection = {
 	contractId: number;
@@ -354,7 +355,7 @@ export async function loadWalletLog(
 }
 
 /** A picture address other sites can load, for link previews. */
-export function previewImage(image: string | null | undefined): string | undefined {
-	const url = image ? getImageUrl(image) : '';
-	return url && /^https?:/.test(url) ? url : undefined;
+export function previewImage(image: unknown): string | undefined {
+	const url = getImageUrl(text(image));
+	return /^https?:/.test(url) ? url : undefined;
 }

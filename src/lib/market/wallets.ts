@@ -217,12 +217,25 @@ export function walletAction(entry: LogEntry, wallet: string): WalletAction {
 export type TraitCount = Record<string, Record<string, number>>;
 export type Trait = { name: string; value: string; count: number | null; share: number | null };
 
-/** The trait counts that come with some collections. Null when a collection has none. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The trait counts that come with some collections, with only what can be counted, because anyone
+ * can write anything there. Null when a collection has none.
+ */
 export function traitCountOf(metadata: string | null | undefined): TraitCount | null {
-	const counts = parseMetadataObject(metadata).traitCount;
-	return counts !== null && typeof counts === 'object' && Object.keys(counts).length
-		? (counts as TraitCount)
-		: null;
+	const published = parseMetadataObject(metadata).traitCount;
+	if (!isRecord(published)) return null;
+	const counts = Object.entries(published).flatMap(([name, values]) => {
+		if (!isRecord(values)) return [];
+		const known = Object.entries(values)
+			.filter(([, amount]) => typeof amount === 'number' || typeof amount === 'string')
+			.map(([value, amount]): [string, number] => [value, Number(amount)])
+			.filter(([, amount]) => Number.isFinite(amount));
+		return known.length ? [[name, Object.fromEntries(known)] as const] : [];
+	});
+	return counts.length ? Object.fromEntries(counts) : null;
 }
 
 /** The traits of one piece, with how many pieces of the collection share each. */

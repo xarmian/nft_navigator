@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Collection } from '$lib/data/types';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { collectionTitle, parseMetadataObject, sortCollections } from './collectionSort.ts';
+import { collectionTitle, parseMetadataObject, shownAsText, sortCollections } from './collectionSort.ts';
 
 function collection(metadata: string, title?: string) {
 	return {
@@ -119,4 +119,16 @@ test('an unknown sort returns a copy in input order or its reverse', () => {
 	assert.notEqual(copy, input);
 	assert.deepEqual(copy, input);
 	assert.deepEqual(sortCollections(input, 'Unknown', 'Descending'), [input[1], input[0]]);
+});
+
+test('shownAsText empties a name, image or description that is no text and leaves the rest', () => {
+	const odd = { name: 7, image: ['ipfs://a'], description: { a: 1 }, royalties: 5, properties: { a: 1 } };
+	assert.deepEqual(shownAsText(odd), { ...odd, name: '', image: '', description: '' });
+	assert.deepEqual(odd.image, ['ipfs://a']);
+	const usual = { name: 'One', image: 'ipfs://a', royalties: 'AAAA' };
+	assert.equal(shownAsText(usual), usual);
+	const missing = { name: null, properties: {} };
+	assert.equal(shownAsText(missing), missing);
+	assert.equal(shownAsText(null), null);
+	assert.equal(shownAsText('text'), 'text');
 });

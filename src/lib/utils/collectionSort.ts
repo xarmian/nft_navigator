@@ -20,6 +20,22 @@ export function parseMetadataObject(raw: string | null | undefined): Record<stri
 	}
 }
 
+/**
+ * The metadata of a piece with an empty name, image or description where that is no text, because
+ * pages write these out as they are. Everything else stays as published: a listing is refused when
+ * the royalties cannot be read, so they must not change here.
+ */
+export function shownAsText<T>(metadata: T): T {
+	if (metadata === null || typeof metadata !== 'object') return metadata;
+	const odd = Object.entries(metadata).filter(
+		([key, value]) =>
+			['name', 'image', 'description'].includes(key) && value != null && typeof value !== 'string'
+	);
+	return odd.length
+		? { ...metadata, ...Object.fromEntries(odd.map(([key]) => [key, ''])) }
+		: metadata;
+}
+
 export function collectionTitle(c: Pick<Collection, 'highforgeData' | 'firstToken'>): string {
 	// Same precedence as the card: a Highforge title, even an empty one, wins over the metadata name.
 	const title = c.highforgeData?.title;

@@ -13,6 +13,7 @@
 		type IndexState,
 		type SizeGroup
 	} from '$lib/market/collections';
+	import { typedText } from '$lib/market/typedText.svelte';
 	import CollectionCard from '$lib/component/collection/CollectionCard.svelte';
 	import CollectionTable from '$lib/component/collection/CollectionTable.svelte';
 	import SizeScale from '$lib/component/collection/SizeScale.svelte';
@@ -41,6 +42,7 @@
 	const other = $derived(entries.filter((entry) => entry.group === 'other').length);
 	const number = (value: number) => value.toLocaleString('en-US');
 
+	const typed = typedText(() => index.query);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let waiting: Partial<IndexState> = {};
 	onDestroy(() => clearTimeout(timer));
@@ -54,11 +56,13 @@
 	// Typing waits for a pause. Another change in the meantime takes the typed text along.
 	function change(next: Partial<IndexState>, wait = 0) {
 		waiting = { ...waiting, ...next };
+		if (next.query !== undefined) typed.value = next.query;
 		clearTimeout(timer);
 		timer = setTimeout(() => {
-			const url = indexUrl({ ...index, ...waiting });
+			const wanted = { ...index, ...waiting };
+			typed.send(wanted.query);
 			waiting = {};
-			void goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+			void goto(indexUrl(wanted), { replaceState: true, keepFocus: true, noScroll: true });
 		}, wait);
 	}
 </script>
@@ -88,7 +92,7 @@
 					<span class="mb-1.5 block text-sm">Name</span>
 					<input
 						type="search"
-						value={index.query}
+						value={typed.value}
 						oninput={(event) => change({ query: event.currentTarget.value }, 250)}
 						autocomplete="off"
 						class="field"
