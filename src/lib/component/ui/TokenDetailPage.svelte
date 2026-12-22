@@ -1,3 +1,29 @@
+<script module lang="ts">
+	import Art from '$lib/component/piece/Art.svelte';
+	import BuyButton from '$lib/component/token/BuyButton.svelte';
+	import SaleButton from '$lib/component/token/SaleButton.svelte';
+	import TokenSections from '$lib/component/token/TokenSections.svelte';
+	import TxWait from '$lib/component/token/TxWait.svelte';
+	import { PRIMARY, REMOVING, SECONDARY } from '$lib/component/token/buttons';
+	import { focusInside } from '$lib/component/token/focusInside';
+	import { priceText } from '$lib/component/token/priceText';
+	import { WVOI2_CONTRACT_ID } from '$lib/data/constants';
+	import { pieceKey, shortAddress } from '$lib/market/piece';
+	import { tokenPiece, tokenTitle } from '$lib/market/wallets';
+
+	const VOI_CURRENCY = { unitName: 'VOI', decimals: 6 };
+
+	/** Most prices are in VOI, so the first paint does not wait for the currency to be looked up. */
+	function priceOf(
+		listing: { price: number; currency: number },
+		currency: { unitName: string; decimals: number } | null
+	): string | null {
+		const inVoi = listing.currency === 0 || listing.currency === WVOI2_CONTRACT_ID;
+		const unit = currency ?? (inVoi ? VOI_CURRENCY : null);
+		return unit && priceText(listing.price, unit);
+	}
+</script>
+
 <script lang="ts">
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
@@ -561,484 +587,250 @@
 
 </script>
 
-<div class="{isModal ? 'bg-gray-100 dark:bg-gray-900' : 'min-h-screen bg-gray-50 dark:bg-gray-900 py-2 px-0 sm:py-4 sm:px-6 lg:px-8'}">
-    <div class="{isModal ? '' : 'max-w-7xl mx-auto'}">
-        <!-- Main Content Card -->
-        <div class="{isModal ? '' : 'bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden'}">
-            {#if !isModal}
-                <!-- Top Integration Bar -->
-                <div class="w-full bg-gray-50 dark:bg-gray-900/50 p-3 sm:p-4 border-b border-gray-200 dark:border-gray-700">
-                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2 sm:gap-4">
-                        <LoungeButton contractid={String(token.contractId)} 
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl text-black bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-purple-100/0 hover:after:bg-purple-100/50 after:transition-colors" />
-                        
-                        <NautilusButton contractid={String(token.contractId)} tokenid={String(token.tokenId)}
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-blue-100/0 hover:after:bg-blue-100/50 after:transition-colors" />
-                        
-                        <HighforgeButton contractid={String(token.contractId)}
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-orange-100/0 hover:after:bg-orange-100/50 after:transition-colors" />
-                        
-                        <PixelPursuitButton contractid={String(token.contractId)} tokenid={String(token.tokenId)}
-                            buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-green-100/0 hover:after:bg-green-100/50 after:transition-colors" />
-                        
-                        {#if collection?.gameData}
-                            <NftGamesButton contractid={String(token.contractId)}
-                                buttonClass="flex items-center justify-center gap-3 p-3 rounded-xl bg-gradient-to-b from-white to-gray-100 border border-gray-200 shadow-sm hover:shadow-md transition-all duration-300 w-full sm:w-[8rem] h-[3.5rem] relative after:absolute after:inset-0 after:rounded-xl after:bg-red-100/0 hover:after:bg-red-100/50 after:transition-colors" />
-                        {/if}
-                    </div>
-                </div>
-            {/if}
+{#if token}
+	{@const piece = tokenPiece(token, collection)}
+	{@const name = tokenTitle(token, collection)}
+	{@const avatar = token.metadata?.envoiMetadata?.avatar}
+	{@const burned = String(token.isBurned) === 'true'}
+	{@const open = listing && !listing.sale && !listing.delete ? listing : null}
+	{@const mine = !!$selectedWallet && isTokenOwner}
+	{@const helper = !!$selectedWallet && isTokenApproved && !mine}
+	{@const watching = !!$selectedWallet?.isWatch}
+	{@const price = open ? priceOf(open, currency) : null}
+	{@const buyable = !!open && !mine && showMenuIcon && !burned}
 
-            <!-- Main Content Grid -->
-            <div class="grid grid-cols-1 {isModal ? 'lg:grid-cols-5 gap-4 p-3 sm:p-6' : 'lg:grid-cols-2 gap-6 p-3 sm:p-6 lg:p-8'}">
-                <!-- Left Column - Image -->
-                <div class="relative {isModal ? 'lg:col-span-2' : ''}">
-                    <div class="group w-full h-auto rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800/50 transition-transform duration-300 hover:scale-[1.02] transform-gpu" 
-                         on:click={() => showImageModal = true}
-                         on:keydown={(e) => e.key === 'Enter' && (showImageModal = true)}
-                         role="button"
-                         tabindex="0">
-                        {#if token.metadata?.envoiName}
-                            <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-purple-900/20 to-purple-600/20">
-                                <img src={token.metadata?.envoiMetadata?.avatar ?? '/blank_avatar.png'} 
-                                     class="w-64 h-64 rounded-[40%] border-4 border-purple-500/50 shadow-2xl" 
-                                     alt={token.metadata?.envoiName} />
-                            </div>
-                            <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 to-transparent px-6 py-4">
-                                <div class="flex items-center gap-4">
-                                    <div class="flex-1">
-                                        <h2 class="text-white font-bold text-2xl">{token.metadata?.envoiName}</h2>
-                                        <p class="text-purple-400 text-lg">Envoi Name</p>
-                                    </div>
-                                </div>
-                            </div>
-                        {:else}
-                            <img src={imageUrl} 
-                                 class="w-full h-auto object-contain aspect-square" 
-                                 alt={token.metadata?.name ?? `Token ${token.tokenId}`} 
-                                 loading="lazy" />
+	<div class={isModal ? 'lg:grid lg:grid-cols-2' : 'token-grid'}>
+		<!-- The picture stands in open water, as large as the window lets it be. -->
+		<div class="bg-water {isModal ? '' : 'lg:sticky lg:top-[calc(4.25rem+7px)] lg:self-start'}">
+			<button
+				type="button"
+				class="art block w-full cursor-zoom-in {isModal ? 'in-dialog' : ''}"
+				aria-label="Open {name} full size"
+				on:click={() => (showImageModal = true)}
+			>
+				<Art
+					image={avatar || piece.image}
+					metadataURI={avatar ? '' : piece.metadataURI}
+					width={1600}
+					eager
+					center
+					name={isModal ? undefined : pieceKey(piece)}
+				/>
+			</button>
+		</div>
 
-                            <!-- Zoom Icon -->
-                            <div class="absolute bottom-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <div class="p-2 bg-black/60 rounded-full text-white/90 hover:text-white">
-                                    <i class="fas fa-expand-alt"></i>
-                                </div>
-                            </div>
-                        {/if}
-                    </div>
-                    
-                </div>
-                
-                <!-- Right Column - Token Info -->
-                <div class="{isModal ? 'lg:col-span-3' : ''} flex flex-col justify-between space-y-4">
-                    <!-- Token Info -->
-                    <div class="space-y-4">
-                        <h1 class="{isModal ? 'text-3xl' : 'text-4xl'} font-bold text-gray-900 dark:text-white">
-                            {#if token.contractId === 797609}
-                                {token.metadata?.envoiName}
-                            {:else}
-                                {reformatTokenName(token.metadata?.name??String(token.tokenId), token.tokenId)}
-                            {/if}
-                        </h1>
-                        
-                        <div class="space-y-3">
-                            <!-- Collection Link -->
-                            <div class="flex items-center space-x-3">
-                                <div class="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                                    <i class="fas fa-layer-group text-purple-500"></i>
-                                </div>
-                                <a href="/collection/{token.contractId}" class="text-lg text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 font-medium">{collectionName}</a>
-                            </div>
-                            
-                            <!-- Owner Info -->
-                            <div class="flex items-center space-x-3">
-                                <div class="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                                    <i class="fas fa-user text-purple-500"></i>
-                                </div>
-                                {#if token.isBurned === 'true'}
-                                    <span class="text-red-500 font-medium"><i class="fas fa-fire"></i> Burned</span>
-                                {:else}
-                                    <a href="/portfolio/{token.owner}" class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium">{formattedOwner}</a>
-                                {/if}
-                            </div>
+		<div class="px-4 pt-5 sm:px-6 lg:pb-12 lg:pt-8 {isModal ? '' : 'side'}">
+			<h1 class="break-words text-[1.875rem] font-normal leading-tight tracking-tight sm:text-4xl">
+				{name}
+			</h1>
+			<p class="mt-1.5 text-lg italic">
+				<a
+					href="/collection/{token.contractId}"
+					class="break-words text-ink-2 underline decoration-rule underline-offset-4 hover:text-magenta hover:decoration-magenta"
+					>{piece.collection}</a
+				>
+			</p>
+			<p class="mt-3">
+				{#if burned}
+					Burned
+				{:else}
+					Held by <a
+						href="/portfolio/{token.owner}"
+						class="font-medium text-ink underline decoration-rule underline-offset-4 hover:text-magenta hover:decoration-magenta"
+						>{token.ownerNFD || shortAddress(token.owner)}</a
+					>{mine ? ', your wallet' : ''}
+				{/if}
+			</p>
 
-                            {#if token.metadata?.description}
-                                <p class="text-gray-600 dark:text-gray-300 mt-2 leading-relaxed {isModal ? 'line-clamp-3' : ''}">{token.metadata.description}</p>
-                            {/if}
-                        </div>
-                    </div>
+			{#if burned}
+				<p class="mt-5 border-y border-ink py-4 text-ink-2">
+					This piece was destroyed by its holder. Only its record is left.
+				</p>
+			{:else}
+				<section
+					id="action-{token.tokenId}"
+					class="mt-5 scroll-mt-28 border-y border-ink py-5"
+					aria-label={mine || helper ? 'Manage this piece' : 'Buy this piece'}
+				>
+					{#if open}
+						<p class="text-ink-2">{isBid ? 'Auction, starts at' : 'For sale at'}</p>
+						<p class="text-[2rem] font-semibold leading-tight tabular-nums {mine ? '' : 'text-magenta'}">
+							{price ?? 'Reading the price'}
+						</p>
+						{#if open.source === 'arcpay'}<p class="mt-1 text-sm text-ink-2">Listed on Arcpay</p>{/if}
+					{:else}
+						<p class="text-xl">
+							{token.approved === zeroAddress ? 'Not for sale' : 'No open listing found'}
+						</p>
+						{#if !mine && !helper}
+							<a href="/collection/{token.contractId}/forsale" class="action"
+								>See what is for sale in this collection</a
+							>
+						{/if}
+					{/if}
 
-                    <!-- Action Buttons -->
-                    {#if showMenuIcon && (isTokenOwner || isTokenApproved || (listing && !listing.sale && !listing.delete))}
-                        <div class="space-y-4">
-                            <!-- Primary Actions Group -->
-                            {#if isTokenOwner || isTokenApproved}
-                                <div class="flex flex-wrap gap-3">
-                                    <!-- Token Management Actions -->
-                                    <div class="flex gap-2">
-                                        <button on:click={sendToken} 
-                                                class="flex items-center space-x-2 px-4 py-2 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md">
-                                            <i class="fas fa-paper-plane"></i>
-                                            <span>Transfer</span>
-                                        </button>
-                                        
-                                        {#if isTokenOwner}
-                                            <button on:click={approveToken}
-                                                    class="flex items-center space-x-2 px-4 py-2 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md">
-                                                <i class="fas fa-check-circle"></i>
-                                                <span>{token.approved != zeroAddress ? 'Change' : 'Set'} Approval</span>
-                                            </button>
-                                        {/if}
-                                    </div>
-                                </div>
-                            {/if}
+					{#if buyable}
+						{#if watching}
+							<p class="mt-3">
+								You are watching this address. Connect a wallet that can sign to {isBid
+									? 'bid'
+									: 'buy'}.
+							</p>
+						{/if}
+						<BuyButton ready={!!$selectedWallet && !watching} bid={isBid} {price} onconnect={onRequestWallet} onbuy={open?.source !== 'arcpay' ? buyToken : buyArcpay} class="mt-4 w-full {isModal || mine || helper ? '' : 'max-lg:hidden'}" />
+					{/if}
 
-                            <!-- Marketplace Actions Group -->
-                            <div class="flex flex-wrap gap-3">
-                                <!-- Seller Actions -->
-                                {#if isTokenOwner || isTokenApproved}
-                                    <div class="flex gap-2">
-                                        {#if (!listing || (listing && listing.source === 'arcpay'))}
-                                            <button on:click={listArcpay}
-                                                class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md">
-                                                <div class="flex items-center gap-2">
-                                                    <i class="fas fa-tag"></i>
-                                                    {#if listing}
-                                                        Update <img src={ArcpayLogo} alt="Arcpay Logo" class="h-7" />
-                                                    {:else}
-                                                        List with <img src={ArcpayLogo} alt="Arcpay Logo" class="h-7" />
-                                                    {/if}
-                                                </div>
-                                            </button>
-                                        {/if}
+					{#if showMenuIcon && (mine || helper)}
+						{#if helper}
+							<p class="mt-3">The holder lets your wallet move this piece.</p>
+						{/if}
+						{#if watching}
+							<p class="mt-3">
+								You are watching this address. To change anything here, connect a wallet that can sign.
+							</p>
+						{/if}
+						<SaleButton listed={!!open} onArcpay={open?.source === 'arcpay'} onlist={listToken} onlistArcpay={listArcpay} class="mt-4 w-full {isModal ? '' : 'max-lg:hidden'}" />
+						<div class="mt-3 grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+							{#if !open}
+								<button type="button" class={SECONDARY} on:click={listArcpay}>List on Arcpay</button>
+							{/if}
+							<button type="button" class={SECONDARY} on:click={sendToken}>Send</button>
+							{#if mine}
+								<button type="button" class={SECONDARY} on:click={approveToken}
+									>Permission</button
+								>
+							{/if}
+							{#if listing && (mine || listing.source === 'arcpay')}
+								<button type="button" class={REMOVING} on:click={cancelListing}>Cancel listing</button>
+							{/if}
+						</div>
+						{#if mine}
+							<p class="mt-3 text-sm text-ink-2">
+								Permission lets another address move this piece out of your wallet. A marketplace
+								gets it when you list.
+							</p>
+						{/if}
+					{/if}
+				</section>
+			{/if}
 
-                                        {#if !listing || (listing && listing.source !== 'arcpay')}
-                                            <button on:click={listToken}
-                                                class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md">
-                                                <div class="flex items-center gap-2">
-                                                    <i class="fas fa-tag"></i>
-                                                    <span>{listing ? 'Update on' : 'List on'}</span>
-                                                    <img src={NautilusLogo} alt="Nautilus Logo" class="h-7 bg-white rounded-full bg-opacity-60 p-1" />
-                                                </div>
-                                            </button>
-                                        {/if}
+			{#if token.metadata?.description}
+				<p class="mt-5 whitespace-pre-line break-words leading-relaxed">{token.metadata.description}</p>
+			{/if}
+			<slot name="share" />
+		</div>
+	</div>
 
-                                        {#if listing}
-                                            <button on:click={cancelListing}
-                                                    class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-all duration-300 shadow hover:shadow-md">
-                                                <i class="fas fa-times"></i>
-                                                <span>Cancel Listing</span>
-                                            </button>
-                                        {/if}
-                                    </div>
-                                {/if}
+	{#if !isModal && showMenuIcon && !burned && (buyable || mine || helper)}
+		<!-- On a phone the action stays above the navigation while the page scrolls. -->
+		<div
+			class="fixed inset-x-0 bottom-[var(--bottom-bar)] z-20 flex items-center gap-3 border-t border-ink bg-ground px-4 py-2.5 sm:px-6 lg:hidden"
+		>
+			{#if mine || helper}
+				<a href="#action-{token.tokenId}" class="action shrink-0">All actions</a>
+				<SaleButton listed={!!open} onArcpay={open?.source === 'arcpay'} onlist={listToken} onlistArcpay={listArcpay} class="min-w-0 flex-1" />
+			{:else}
+				{#if price && (!$selectedWallet || watching)}
+					<p class="min-w-0 flex-1 text-lg font-semibold leading-tight tabular-nums text-magenta">
+						{price}
+					</p>
+					<BuyButton ready={!!$selectedWallet && !watching} bid={isBid} {price} onconnect={onRequestWallet} onbuy={open?.source !== 'arcpay' ? buyToken : buyArcpay} class="shrink-0" />
+				{:else}
+					<BuyButton ready={!!$selectedWallet && !watching} bid={isBid} {price} onconnect={onRequestWallet} onbuy={open?.source !== 'arcpay' ? buyToken : buyArcpay} class="flex-1" />
+				{/if}
+			{/if}
+		</div>
+	{/if}
 
-                                <!-- Buyer Actions -->
-                                {#if listing && !listing.sale && !listing.delete && !$selectedWallet}
-                                    <div class="flex flex-col gap-2">
-                                        {#if currency}
-                                            <div class="text-gray-700 dark:text-gray-200">For sale: <span class="font-bold">{(listing.price / Math.pow(10,currency.decimals)).toLocaleString()} {currency?.unitName}</span></div>
-                                        {/if}
-                                        <button type="button" on:click|stopPropagation={onRequestWallet}
-                                                class="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl self-start">
-                                            <i class="fas fa-wallet"></i>
-                                            <span>Connect wallet to buy</span>
-                                        </button>
-                                    </div>
-                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner && $selectedWallet.isWatch}
-                                    <div class="flex flex-col gap-2">
-                                        <div class="text-gray-700 dark:text-gray-200">This is a watch-only address. Connect a wallet that can sign to buy.</div>
-                                        <button type="button" on:click|stopPropagation={onRequestWallet}
-                                                class="flex items-center space-x-2 px-6 py-3 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-300 shadow hover:shadow-md self-start">
-                                            <i class="fas fa-wallet"></i>
-                                            <span>Connect wallet</span>
-                                        </button>
-                                    </div>
-                                {:else if listing && !listing.sale && !listing.delete && $selectedWallet && !isTokenOwner}
-                                    <div class="flex gap-2">
-                                        <button on:click={listing.source !== 'arcpay' ? buyToken : buyArcpay}
-                                                class="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-purple-700 text-white rounded-lg hover:from-purple-700 hover:to-purple-800 transition-all duration-300 shadow-lg hover:shadow-xl">
-                                            <i class="fas {isBid ? 'fa-gavel' : 'fa-shopping-cart'}"></i>
-                                            <div class="flex items-center gap-2">
-                                                <span>{isBid ? 'Place Bid' : 'Buy Now'}</span>
-                                                {#if !isBid && currency}
-                                                    <span class="font-bold">({(listing.price / Math.pow(10,currency.decimals)).toLocaleString()} {currency?.unitName})</span>
-                                                {/if}
-                                            </div>
-                                        </button>
-                                    </div>
-                                {/if}
-                            </div>
-                        </div>
-                    {/if}
-                </div>
-            </div>
-
-            <!-- Tab Section -->
-            <div class="mt-0 mb-6 border-b border-gray-200 dark:border-gray-700">
-                <div class="flex gap-2 sm:gap-8 overflow-x-auto">
-                    <button class="px-2 sm:px-4 py-2 font-medium text-sm {activeTab === 'details' ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'}"
-                            on:click={() => setActiveTab('details')}>
-                        <i class="fas fa-info-circle mr-2"></i>
-                        Details & Properties
-                    </button>
-                    <button class="px-2 sm:px-4 py-2 font-medium text-sm {activeTab === 'transactions' ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'}"
-                            on:click={() => setActiveTab('transactions')}>
-                        <i class="fas fa-exchange-alt mr-2"></i>
-                        Transaction History
-                    </button>
-                </div>
-            </div>
-
-            <!-- Tab Content -->
-            {#if activeTab === 'details'}
-                <!-- Details Grid -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 p-3 pt-0 sm:p-6 sm:pt-0">
-                    <!-- Token Details -->
-                    <div class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl shadow-xl p-4 sm:p-6 transform transition-all duration-300 hover:shadow-2xl hover:scale-[1.01] border border-gray-100 dark:border-gray-700/50">
-                        <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-3">
-                            <i class="fas fa-info-circle text-purple-500"></i>
-                            Token Details
-                        </h2>
-                        <div class="space-y-4">
-                            <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                <span class="text-gray-600 dark:text-gray-400">Token ID</span>
-                                <span class="font-medium text-gray-900 dark:text-white min-w-0 break-words text-right">{token.metadata?.envoiName ?? token.tokenId} {#if collection}/ {collection.totalSupply}{/if}</span>
-                            </div>
-                            {#if token.rank}
-                                <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                    <span class="text-gray-600 dark:text-gray-400">Ranking</span>
-                                    <span class="font-medium text-gray-900 dark:text-white min-w-0 break-words text-right">#{token.rank}</span>
-                                </div>
-                            {/if}
-                            <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                <span class="text-gray-600 dark:text-gray-400">Minted</span>
-                                <a href={`https://explorer.voi.network/explorer/block/${token.mintRound}/transactions`} target="_blank" class="tooltip cursor-pointer min-w-0 break-words text-right">
-                                    {#if mintDateTime}
-                                        <div class="flex flex-col space-y-1 py-1">
-                                            <div class="dark:text-white">{mintDateTime}</div>
-                                            <div class="text-xs text-blue-500 dark:text-blue-300">Click to view in explorer</div>
-                                        </div>
-                                    {:else}
-                                        <span class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium">{token.mintRound}</span>
-                                    {/if}
-                                </a>
-                            </div>
-                            {#if token.approved && token.approved !== zeroAddress}
-                                <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors group">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-gray-600 dark:text-gray-400">Approved Spender</span>
-                                        <div class="tooltip">
-                                            <i class="fas fa-info-circle text-gray-400 group-hover:text-gray-600 dark:text-gray-500 dark:group-hover:text-gray-300"></i>
-                                            <div class="tooltiptext w-64 text-sm">
-                                                This address is approved to transfer the token on behalf of the owner (e.g., a marketplace contract).
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <a href="/portfolio/{token.approved}" class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium min-w-0 break-words text-right">
-                                        {approvedSpender}
-                                    </a>
-                                </div>
-                            {/if}
-                            {#if royaltyPercentage > 0}
-                                <div class="flex flex-wrap justify-between items-center gap-x-4 gap-y-1 py-3 px-3 sm:px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                    <span class="text-gray-600 dark:text-gray-400">Royalties</span>
-                                    <span class="font-medium text-gray-900 dark:text-white min-w-0 break-words text-right">{royaltyPercentage / 100}%</span>
-                                </div>
-                            {/if}
-                        </div>
-                    </div>
-
-                    <!-- Properties -->
-                    <div class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl shadow-xl p-4 sm:p-6 transform transition-all duration-300 hover:shadow-2xl hover:scale-[1.01] border border-gray-100 dark:border-gray-700/50">
-                        <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-3">
-                            <i class="fas fa-tags text-purple-500"></i>
-                            {#if token.contractId === 797609}
-                                Profile Information
-                            {:else}
-                                Properties
-                            {/if}
-                        </h2>
-                        {#if token.contractId === 797609 && token.metadata?.envoiMetadata}
-                            <div class="space-y-4">
-                                {#if token.metadata.envoiMetadata.url}
-                                    <div class="flex items-center gap-4 py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                        <i class="fas fa-globe text-purple-500 w-6"></i>
-                                        <a href={token.metadata.envoiMetadata.url} target="_blank" rel="noopener noreferrer" 
-                                           class="text-purple-600 dark:text-purple-400 hover:text-purple-700">{token.metadata.envoiMetadata.url}</a>
-                                    </div>
-                                {/if}
-                                {#if token.metadata.envoiMetadata.location}
-                                    <div class="flex items-center gap-4 py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                        <i class="fas fa-map-marker-alt text-purple-500 w-6"></i>
-                                        <span class="text-gray-900 dark:text-white">{token.metadata.envoiMetadata.location}</span>
-                                    </div>
-                                {/if}
-                                {#if token.metadata.envoiMetadata['com.twitter']}
-                                    <div class="flex items-center gap-4 py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                        <i class="fab fa-x-twitter text-purple-500 w-6"></i>
-                                        <a href="https://twitter.com/{token.metadata.envoiMetadata['com.twitter']}" target="_blank" 
-                                           class="text-purple-600 dark:text-purple-400 hover:text-purple-700">@{token.metadata.envoiMetadata['com.twitter']}</a>
-                                    </div>
-                                {/if}
-                                {#if token.metadata.envoiMetadata['com.github']}
-                                    <div class="flex items-center gap-4 py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                        <i class="fab fa-github text-purple-500 w-6"></i>
-                                        <a href="https://github.com/{token.metadata.envoiMetadata['com.github']}" target="_blank" 
-                                           class="text-purple-600 dark:text-purple-400 hover:text-purple-700">{token.metadata.envoiMetadata['com.github']}</a>
-                                    </div>
-                                {/if}
-                                {#each Object.entries(token.metadata.envoiMetadata) as [key, value]}
-                                    {#if !['url', 'location', 'com.twitter', 'com.github', 'avatar'].includes(key) && value}
-                                        <div class="flex items-center gap-4 py-3 px-4 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-colors">
-                                            <i class="fas fa-info-circle text-purple-500 w-6"></i>
-                                            <div class="flex-1">
-                                                <div class="text-sm text-gray-500 dark:text-gray-400">{key.replace('com.', '').charAt(0).toUpperCase() + key.replace('com.', '').slice(1)}</div>
-                                                {#if typeof value === 'string' && value.match(/^https?:\/\//)}
-                                                    <a href={value} target="_blank" rel="noopener noreferrer" 
-                                                       class="text-purple-600 dark:text-purple-400 hover:text-purple-700">{value}</a>
-                                                {:else}
-                                                    <span class="text-gray-900 dark:text-white">{value}</span>
-                                                {/if}
-                                            </div>
-                                        </div>
-                                    {/if}
-                                {/each}
-                            </div>
-                        {:else}
-                            <div class="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-3 gap-4">
-                                {#each tokenProps as prop}
-                                    <div class="p-3 sm:p-4 min-w-0 rounded-lg bg-white dark:bg-gray-800/50 hover:bg-purple-50 dark:hover:bg-gray-700 transition-all duration-300 transform hover:scale-[1.02]">
-                                        <div class="text-sm text-gray-500 dark:text-gray-400 mb-1 break-words">{prop.trait_type}</div>
-                                        {#if prop.value && typeof prop.value === 'string' && prop.value.match(/^https?:\/\//)}
-                                            <a href={prop.value} target="_blank" rel="noopener noreferrer" 
-                                               class="text-purple-600 dark:text-purple-400 hover:text-purple-700 font-medium break-words">{prop.value}</a>
-                                        {:else}
-                                            <div class="font-medium text-gray-900 dark:text-white break-words">{prop.value}</div>
-                                        {/if}
-                                    </div>
-                                {/each}
-                            </div>
-                        {/if}
-                    </div>
-                </div>
-            {:else if activeTab === 'transactions'}
-                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6">
-                    <TransactionTable {token} />
-                </div>
-            {/if}
-        </div>
-    </div>
-</div>
+	<div class={isModal ? 'px-4 pb-10 pt-8 sm:px-6' : 'frame pb-14 pt-8 lg:pb-20 lg:pt-14'}>
+		<slot {token} {mintDate} {approvedSpender}>
+			<TokenSections {token} mintedAt={mintDate} spender={approvedSpender} />
+		</slot>
+	</div>
+{/if}
 
 {#if showSendTokenModal}
-    <SendTokenModal bind:showModal={showSendTokenModal} bind:type={sendTokenModalType} bind:token={token} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
+	<SendTokenModal bind:showModal={showSendTokenModal} bind:type={sendTokenModalType} bind:token={token} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
 {/if}
 {#if purchase}
-    <BuyTokenModal bind:showModal={showBuyTokenModal} token={purchase.token} listing={purchase.listing} onAfterSend={onAfterSend} onClose={closePurchase} fromAddr={$selectedWallet?.address??''} />
+	<BuyTokenModal bind:showModal={showBuyTokenModal} token={purchase.token} listing={purchase.listing} onAfterSend={onAfterSend} onClose={closePurchase} fromAddr={$selectedWallet?.address??''} />
 {/if}
 {#if showListTokenModal}
-    <ListTokenModal bind:showModal={showListTokenModal} bind:token={token} listing={listing} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
+	<ListTokenModal bind:showModal={showListTokenModal} bind:token={token} listing={listing} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
 {/if}
 {#if waitingForConfirmationModal}
-    <div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center">
-        <div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl max-w-md w-full">
-            <div class="text-center space-y-4">
-                <div class="text-3xl font-bold text-purple-600 dark:text-purple-400 flex items-center justify-center gap-3">
-                    <i class="fas fa-circle-notch fa-spin"></i>
-                    <span>Processing</span>
-                </div>
-                <div class="text-gray-600 dark:text-gray-300">Please wait while we update the token information...</div>
-                <button on:click={() => { waitingForConfirmationModal = false; }} class="min-h-[44px] px-6 bg-blue-500 text-white rounded-md">Hide</button>
-            </div>
-        </div>
-    </div>
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+		<div
+			use:focusInside
+			class="w-full max-w-md border border-ink bg-ground px-6 pb-5 text-ink"
+			role="dialog"
+			aria-modal="true"
+			aria-label="Waiting for confirmation"
+			tabindex="-1"
+		>
+			<TxWait title="Sent">Waiting for the network to confirm it, then updating the piece.</TxWait>
+			<button type="button" on:click={() => { waitingForConfirmationModal = false; }} class="{SECONDARY} w-full">Hide</button>
+		</div>
+	</div>
 {/if}
 
 {#if arcpayNotice}
-    <div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center" role="dialog" aria-modal="true" aria-label="Transaction notice" tabindex="-1">
-        <div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl max-w-md w-full">
-            <div class="text-center space-y-4">
-                <div class="text-gray-600 dark:text-gray-300">{arcpayNotice}</div>
-                <button on:click={() => { arcpayNotice = null; }} class="min-h-[44px] px-6 bg-blue-500 text-white rounded-md">Close</button>
-                {#if arcpayNotice === walletBusyNotice}
-                    <button type="button" class="block mx-auto mt-2 min-h-[44px] text-sm text-gray-500 underline" on:click={stopWaiting}>Stop waiting</button>
-                {/if}
-            </div>
-        </div>
-    </div>
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+		<div
+			use:focusInside
+			class="w-full max-w-md border border-ink bg-ground p-6 text-ink"
+			role="alertdialog"
+			aria-modal="true"
+			aria-label="Transaction notice"
+			tabindex="-1"
+		>
+			<p class="mb-5 break-words text-lg">{arcpayNotice}</p>
+			<button type="button" on:click={() => { arcpayNotice = null; }} class="{PRIMARY} w-full">Close</button>
+			{#if arcpayNotice === walletBusyNotice}
+				<button type="button" class="action mt-2" on:click={stopWaiting}>Stop waiting</button>
+			{/if}
+		</div>
+	</div>
 {/if}
 
 {#if showImageModal}
-    <ImageModal 
-        bind:showModal={showImageModal}
-        imageUrl={imageUrl ?? ''}
-        altText={token.metadata?.name ?? `Token ${token.tokenId}`}
-    />
+	<ImageModal
+		bind:showModal={showImageModal}
+		imageUrl={token.metadata?.envoiMetadata?.avatar || imageUrl || ''}
+		altText={tokenTitle(token, collection)}
+	/>
 {/if}
 
 <style>
-    /* Keep existing styles and add: */
-    .backdrop-blur-sm {
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-    }
-
-    /* Smooth transitions */
-    .transition-all {
-        transition-property: all;
-        transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-        transition-duration: 300ms;
-    }
-
-    /* Hover effects */
-    .hover\:scale-\[1\.02\]:hover {
-        transform: scale(1.02);
-    }
-
-    .hover\:shadow-2xl:hover {
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-    }
-
-    /* Tooltip styles */
-    .tooltip {
-        position: relative;
-        display: inline-block;
-    }
-
-    .tooltip .tooltiptext {
-        visibility: hidden;
-        position: absolute;
-        z-index: 1;
-        bottom: 125%;
-        left: 50%;
-        transform: translateX(-50%);
-        background-color: rgba(0, 0, 0, 0.8);
-        color: #fff;
-        text-align: center;
-        padding: 8px;
-        border-radius: 6px;
-        font-size: 14px;
-        white-space: normal;
-        opacity: 0;
-        transition: opacity 0.3s;
-    }
-
-    .tooltip:hover .tooltiptext {
-        visibility: visible;
-        opacity: 1;
-    }
-
-    /* Add a small arrow to the tooltip */
-    .tooltip .tooltiptext::after {
-        content: "";
-        position: absolute;
-        top: 100%;
-        left: 50%;
-        margin-left: -5px;
-        border-width: 5px;
-        border-style: solid;
-        border-color: rgba(0, 0, 0, 0.8) transparent transparent transparent;
-    }
+	.art {
+		height: min(100vw, 72vh);
+		height: min(100vw, 72dvh);
+		padding: 0;
+	}
+	@media (min-width: 1024px) {
+		.token-grid {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 27rem;
+		}
+		/* The panel ends where the rest of the page does, and the water runs to the window's edge. */
+		.side {
+			padding-left: 2.5rem;
+			padding-right: max(2rem, calc((100vw - 1440px) / 2 + 2rem));
+		}
+		.art {
+			/* What the header leaves of the window. */
+			height: max(26rem, calc(100vh - 4.25rem - 7px));
+			height: max(26rem, calc(100dvh - 4.25rem - 7px));
+			padding: 2rem;
+		}
+	}
+	@media (min-width: 1500px) {
+		.token-grid {
+			grid-template-columns: minmax(0, 1fr) calc(27rem + (100vw - 1440px) / 2);
+		}
+	}
+	.art.in-dialog {
+		height: min(100vw, 26rem);
+		padding: 0;
+	}
 </style>
-

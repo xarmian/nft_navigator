@@ -5,6 +5,7 @@ import voiGames from '$lib/data/voiGames.json';
 import { getCurrency } from './currency';
 import { getNFD } from './nfd';
 import { resolveEnvoiToken } from './envoi';
+import { shownAsText } from './collectionSort';
 import { canUseCollectionCache, classifyTokenLookup, isWholeCollectionQuery } from './tokenLookup';
 
 //export const indexerBaseURL = "https://arc72-idx.nftnavigator.xyz/nft-indexer/v1";
@@ -243,7 +244,7 @@ async function processTokenResponse(data: ITokenResponse, params: getTokensParam
     let tokens: Token[] = data.tokens.map((token: IToken) => {
         let metadata = null;
         try {
-            metadata = JSON.parse(token.metadata);
+            metadata = shownAsText(JSON.parse(token.metadata));
         } catch {
             metadata = {};
         }

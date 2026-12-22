@@ -1,5 +1,8 @@
 import { usableSearchResults } from './envoiResults';
 
+/** Names are an extra, so a page does not wait long for them. */
+const NAME_TIMEOUT = 4000;
+
 interface EnvoiNameResult {
     token_id?: string;
     address: string;
@@ -32,7 +35,7 @@ export async function getEnvoiNames(addresses: string[]): Promise<EnvoiNameResul
         const addressList = addressChunk.join(',');
         const url = `https://api.envoi.sh/api/name/${addressList}`;
 
-        return fetch(url)
+        return fetch(url, { signal: AbortSignal.timeout(NAME_TIMEOUT) })
             .then(response => response.json())
             .then((data: EnvoiNameResponse) => {
                 data.results.forEach((result) => {
@@ -146,7 +149,7 @@ export async function resolveEnvoiToken(tokenIds: string[]): Promise<EnvoiNameRe
         const results = await Promise.all(
             chunks.map(async (chunk) => {
                 const url = `https://api.envoi.sh/api/token/${chunk.join(',')}?avatar=small`;
-                const response = await fetch(url);
+                const response = await fetch(url, { signal: AbortSignal.timeout(NAME_TIMEOUT) });
                 if (!response.ok) {
                     throw new Error('Failed to fetch token data');
                 }

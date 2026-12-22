@@ -1,5 +1,7 @@
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
 import { parseTokenNumberQuery } from './tokenNumberSearch.ts';
+// @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
+import { plain } from '../market/piece.ts';
 
 export type RankableToken = {
 	tokenId: string | number;
@@ -9,6 +11,16 @@ export type RankableToken = {
 	traits?: string[];
 	metadata?: { name?: string; envoiName?: string; properties?: Record<string, string> } | null;
 };
+
+/** Whether a trait has this value, compared as the text the trait counts and the address use. */
+function hasTrait(token: RankableToken, name: string, value: string): boolean {
+	const properties: unknown = token.metadata?.properties;
+	if (properties === null || typeof properties !== 'object') return false;
+	return (
+		Object.hasOwn(properties, name) &&
+		plain((properties as Record<string, unknown>)[name]) === value
+	);
+}
 
 /**
  * Filter the full Ranking list locally by search text (name, trait, token id, owner,
@@ -27,7 +39,7 @@ export function filterRankingTokens<T extends RankableToken>(
 	return tokens.filter((token) => {
 		const searchMatch =
 			!searchText ||
-			token.metadata?.name?.toLowerCase().includes(q) ||
+			(typeof token.metadata?.name === 'string' && token.metadata.name.toLowerCase().includes(q)) ||
 			token.traits?.some((trait) => trait.toLowerCase().includes(q)) ||
 			token.tokenId.toString().includes(q) ||
 			(tokenNumber !== null && String(token.tokenId) === String(tokenNumber)) ||
@@ -35,7 +47,7 @@ export function filterRankingTokens<T extends RankableToken>(
 			token.ownerNFD?.toLowerCase().includes(q) ||
 			(token.contractId === 797609 && token.metadata?.envoiName?.toLowerCase().includes(q));
 		const filterMatch = Object.entries(filters ?? {}).every(
-			([key, value]) => value === '' || token.metadata?.properties?.[key] === value
+			([key, value]) => value === '' || hasTrait(token, key, value)
 		);
 		return Boolean(searchMatch) && filterMatch;
 	});

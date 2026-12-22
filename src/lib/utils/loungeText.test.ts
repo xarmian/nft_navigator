@@ -92,25 +92,33 @@ test('a poll without readable answers is no poll', () => {
 	}
 });
 
-test('posts and comments are shown through LoungeText and its own parts', () => {
-	const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-	const message = read('../../routes/(site)/lounge/[...cid]/Message.svelte');
-	assert.equal(message.match(/<LoungeText\b/g)?.length, 2);
-	assert.doesNotMatch(message, /svelte-markdown|@html/);
-	const part = (name: string) => read(`../component/lounge/Lounge${name}.svelte`);
-	const text = part('Text');
-	for (const name of ['Code', 'Html', 'Image', 'Link']) {
-		assert.match(text, new RegExp(`${name.toLowerCase()}: Lounge${name}\\b`));
-		assert.doesNotMatch(part(name), /@html/);
+test('posts and replies are shown through PostWords and its own parts', () => {
+	const read = (name: string) =>
+		readFileSync(new URL(`../component/lounge/${name}.svelte`, import.meta.url), 'utf8');
+	const post = read('Post');
+	assert.match(post, /<PostWords source={message\.message} \/>/);
+	assert.match(post, /<PostWords source={comment\.comment} \/>/);
+	assert.match(post, /poll = \$derived\(readPoll\(message\.poll\)\)/);
+	assert.doesNotMatch(post, /svelte-markdown|@html|{message\.poll}/);
+	const words = read('PostWords');
+	for (const [kind, name] of Object.entries({
+		code: 'PostCode',
+		html: 'PostHtml',
+		image: 'PostPicture',
+		link: 'PostLink'
+	})) {
+		assert.match(words, new RegExp(`${kind}: ${name}\\b`));
+		assert.doesNotMatch(read(name), /@html/);
 	}
-	assert.match(text, /<Markdown source={parts\b[^>]* renderers={renderers\b/);
-	assert.match(part('Link'), /link = \$derived\(safeLink\(href\)\)[^]*{#if link}[^]*href={link}/);
-	assert.match(part('Image'), /src = \$derived\(safeImage\(href\)\)[^]*{#if src}[^]*<img {src}/);
-	assert.match(part('Code'), /<pre class="whitespace-pre-wrap"><code>{text}</);
-	assert.equal(message.match(/overflow-wrap:anywhere/g)?.length, 2);
-	assert.match(text, /{:else}\s*<p [^>]*>{source}<\/p>\s*{\/if}/);
-	assert.match(part('Link'), /rel="noopener noreferrer nofollow"/);
-	assert.match(part('Image'), /referrerpolicy="no-referrer"/);
-	assert.match(message, /if \(poll\.votes && Object\.keys\(poll\.votes\)\.length\)/);
-	assert.match(message, /poll = readPoll\(message\.poll\)/);
+	assert.match(words, /<Markdown source={parts\b[^>]* renderers={renderers\b/);
+	assert.match(words, /{:else}\s*<p [^>]*>{source}<\/p>\s*{\/if}/);
+	assert.match(words, /overflow-wrap:anywhere/);
+	assert.match(
+		read('PostLink'),
+		/link = \$derived\(safeLink\(href\)\)[^]*{#if link}[^]*href={link}/
+	);
+	assert.match(read('PostLink'), /rel="noopener noreferrer nofollow"/);
+	assert.match(read('PostPicture'), /src = \$derived\(safeImage\(href\)\)[^]*{#if src}[^]*{src}/);
+	assert.match(read('PostPicture'), /referrerpolicy="no-referrer"/);
+	assert.match(read('PostCode'), /<pre class="whitespace-pre-wrap"><code>{text}</);
 });

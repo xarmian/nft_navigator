@@ -2,13 +2,13 @@
 	// import need to init tailwind
 	import '../app.css';
 	import { page } from '$app/stores';
-	import '@fortawesome/fontawesome-free/css/all.min.css'
 	import { onMount } from 'svelte';
-	import { invalidate } from '$app/navigation';
+	import { onNavigate } from '$app/navigation';
 	import { navigating } from '$app/stores';
 	import { isCollectionTabChange } from '$lib/utils/collectionTabs';
 	import { isLoading } from '../stores/loading';
 	import GlobalLoadingSpinner from '$lib/component/ui/GlobalLoadingSpinner.svelte';
+	import { growPiece } from '$lib/component/piece/growPiece';
 	import { handleIpfsImageError } from '$lib/utils/ipfsImageFallback';
 
 	// Image error events do not bubble, so listen in the capture phase to retry
@@ -18,22 +18,10 @@
 		return () => document.removeEventListener('error', handleIpfsImageError, { capture: true });
 	});
 
+	onNavigate(growPiece);
+
 	// Keep the collection tabs clickable while another tab is loading.
 	$: isLoading.set(!!$navigating && !isCollectionTabChange($navigating.from, $navigating.to));
-
-	/*let { supabase, session } = data;
-	$: ({ supabase, session } = data);
-
-	onMount(() => {
-		const { data } = supabase.auth.onAuthStateChange((event, _session) => {
-			if (_session?.expires_at !== session?.expires_at) {
-				invalidate('supabase:auth');
-			}
-		});
-
-		return () => data.subscription.unsubscribe();
-	});*/
-
 
 	$: metadata = $page.data.pageMetaTags ?? {};
 	$: pageName = metadata.title ?? 'Home | NFT Navigator';

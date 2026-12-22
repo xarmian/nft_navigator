@@ -142,3 +142,24 @@ test('filterRankingTokens: a token number query still matches names', () => {
 	const list: T[] = [{ tokenId: '9', metadata: { name: 'DORKS #2 tribute' } }];
 	assert.deepEqual(ids(filterRankingTokens(list, 'DORKS #2', {})), ['9']);
 });
+test('filterRankingTokens: a trait that is not text matches the text its count goes by', () => {
+	const list = [
+		{ tokenId: '1', metadata: { properties: { 'Steam Count': 4 } } },
+		{ tokenId: '2', metadata: { properties: { 'Steam Count': '4' } } },
+		{ tokenId: '3', metadata: { properties: { 'Steam Count': 5 } } },
+		{ tokenId: '4', metadata: { properties: { 'Steam Count': { min: 4 } } } },
+		{ tokenId: '5', metadata: { properties: {} } },
+		{ tokenId: '6', metadata: null }
+	] as unknown as T[];
+	assert.deepEqual(ids(filterRankingTokens(list, '', { 'Steam Count': '4' })), ['1', '2']);
+	assert.deepEqual(ids(filterRankingTokens(list, '', { 'Steam Count': '{"min":4}' })), ['4']);
+	assert.deepEqual(ids(filterRankingTokens(list, '', { 'Steam Count': 'undefined' })), []);
+	assert.deepEqual(ids(filterRankingTokens(list, '', { constructor: 'x' })), []);
+});
+test('filterRankingTokens: a name that is not text does not stop the search', () => {
+	const list = [
+		{ tokenId: '1', metadata: { name: 7 } },
+		{ tokenId: '2', metadata: { name: 'Seven' } }
+	] as unknown as T[];
+	assert.deepEqual(ids(filterRankingTokens(list, 'seven', {})), ['2']);
+});
