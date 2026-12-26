@@ -598,8 +598,8 @@
 									onChange={(text) => handleIndividualSearchChange(key, text)}
 									room={tokens.length - index}
 									onPasteAddresses={(addresses) => handlePastedAddresses(addresses, index)}
-								pasteError={refused.key === key ? refused.message : ''}
-								onPasteError={(message) => (refused = { key, message })}
+									pasteError={refused.key === key ? refused.message : ''}
+									onPasteError={(message) => (refused = { key, message })}
 								/>
 								{@render nameOf(individualTexts[key])}
 							</div>
