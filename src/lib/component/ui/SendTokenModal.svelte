@@ -6,6 +6,8 @@
 	import WalletWarning from '$lib/component/token/WalletWarning.svelte';
 	import { FOOT, PRIMARY, REMOVING, SECONDARY } from '$lib/component/token/buttons';
 	import { tokenTitle } from '$lib/market/wallets';
+
+	const ZERO_WARNING = 'This is the zero address. Nobody can open it, so what goes there is lost.';
 </script>
 
 <script lang="ts">
@@ -27,7 +29,7 @@
 	import { showConfetti } from '../../../stores/collection';
 	import { toast } from '@zerodevx/svelte-toast';
 	import { invalidateAll } from '$app/navigation';
-    import { searchEnvoi, type EnvoiSearchResult } from '$lib/utils/envoi';
+    import { recipientOf, firstWithoutAddress, leaveOut, lostCount } from '$lib/utils/recipients';
     import { onMount, onDestroy } from 'svelte';
 
     export let showModal: boolean;
@@ -56,16 +58,31 @@
     const hasPageToken = !!token; // a token page passes `token`; the portfolio passes only `tokens`
     if (tokens.length == 0 && token) tokens = [token];
     
-    let transferTo = '';
-    let transferToNFD = '';
+    // The text in the field for one recipient. The recipient is what this text says, and nothing else.
+    let searchQuery = '';
     let tokenName = (tokens[0]) ? reformatTokenName(tokens[0].metadata?.name??'', tokens[0].tokenId) : ``;
     let isIndividualMode = false; // Toggle for individual sending mode
-    let individualAddresses: { [key: string]: string } = {}; // Store addresses for individual tokens
-    let individualNFDs: { [key: string]: string } = {}; // Store NFDs for individual addresses
-    let pastedAddresses: string[] = []; // Store list of pasted addresses
+    let individualTexts: { [key: string]: string } = {}; // The text in the field of each piece
 
-    let selectedVoiBalance: number;
-    let selectedNFTCount: number;
+    // Why a paste was refused, and in the field of which piece ('' is the field for one recipient).
+    // It goes with the next change in any field.
+    const nothingRefused = { key: '', message: '' };
+    let refused = nothingRefused;
+
+    // What was agreed to when the confirmation opened: an address for each piece. The confirmation, the
+    // transactions and everything after them read this, and never the fields.
+    let destinations: { individual: boolean; to: { [key: string]: string } } = { individual: false, to: {} };
+    $: transferTo = tokens[0] ? destinations.to[keyOf(tokens[0])] ?? '' : '';
+
+    // Kept by address, so that a late answer cannot turn up beside another one.
+    let names: { [address: string]: string } = {};
+    let holdings: { [address: string]: { voi: number; pieces?: number } } = {};
+    $: holding = holdings[transferTo];
+
+    $: toZero = lostCount(type, destinationList(tokens, destinations));
+    let zeroUnderstood = false;
+    $: if (sendingView !== SendingView.Confirm) zeroUnderstood = false;
+
     let sendingError: string = '';
     let transactionId: string = '';
     let transactionIds: string[] = [];
@@ -90,105 +107,75 @@
     let noRetry = false;
     $: imageUrl = (tokens[0] && tokens[0].metadataURI) ? `https://prod.cdn.highforge.io/i/${encodeURIComponent(tokens[0].metadataURI)}?w=240` : tokens[0]?.metadata?.image;
 
-    let searchQuery = '';
-    let isSearchOpen = false;
-    let filteredWallets: EnvoiSearchResult[] = [];
-    let selected = 0;
-    let isNextEnabled = false;
+    $: isNextEnabled = tokens.length > 0 && firstWithoutAddress(destinationList(tokens, typedDestinations(tokens, isIndividualMode, searchQuery, individualTexts))) === -1;
 
-    $: {
-        if (searchQuery.length == 58) {
-            filteredWallets = [ { address: searchQuery, name: searchQuery, metadata: {} } ];
-        }
-        else if (searchQuery.length >= 2) {
-            searchEnvoi(searchQuery).then((data) => {
-                filteredWallets = data;
-            });
-        }
-        else {
-            filteredWallets = [];
-        }
-    }
-
-    $: {
-        if (!isIndividualMode) {
-            isNextEnabled = transferTo.length > 0;
-        } else {
-            isNextEnabled = tokens.every(t => {
-                const addr = individualAddresses[`${t.contractId}-${t.tokenId}`];
-                return addr && addr.length > 0;
-            });
-        }
-    }
-
-    $: if (transferTo && transferTo.length > 0 && !isIndividualMode) {
-        updateBalances();
-
-        // get nfd for transferTo address
-        transferToNFD = '';
-        getNFD([transferTo]).then((nfd) => {
-            if (nfd && nfd.length > 0) transferToNFD = nfd[0].replacementValue;
-        });
-    }
-    else if (!isIndividualMode) {
-        transferToNFD = '';
-    }
-    
     if (type === 'revoke') {
         revokeApproval();
     }
 
-    async function updateBalances() {
-        selectedVoiBalance = await getWalletBalance(transferTo, 0) / Math.pow(10, 6);
-        
-        const tokens = await getTokens({
-            owner: transferTo
-        });
-        selectedNFTCount = tokens.length;
+    function keyOf(t: Token) {
+        return `${t.contractId}-${t.tokenId}`;
+    }
+
+    /** The recipient of each piece as the fields that are on the page say it now, '' where there is none. */
+    function typedDestinations(list: Token[], individual: boolean, single: string, each: { [key: string]: string }) {
+        return {
+            individual,
+            to: Object.fromEntries(list.map(t => [keyOf(t), recipientOf(individual ? each[keyOf(t)] : single)])),
+        };
+    }
+
+    function destinationList(list: Token[], from: typeof destinations) {
+        return list.map(t => from.to[keyOf(t)] ?? '');
+    }
+
+    async function lookUpNames(texts: string[]) {
+        const unnamed = [...new Set(texts.map(recipientOf))].filter(address => address && !names[address]);
+        if (unnamed.length === 0) return;
+        const found = await getNFD(unnamed);
+        names = { ...names, ...Object.fromEntries(found.map(n => [n.key, n.replacementValue])) };
+    }
+
+    async function lookUpHoldings(address: string) {
+        const voi = await getWalletBalance(address, 0) / Math.pow(10, 6);
+        holdings = { ...holdings, [address]: { ...holdings[address], voi } };
+        const pieces = (await getTokens({ owner: address })).length;
+        holdings = { ...holdings, [address]: { voi, pieces } };
+    }
+
+    function handleSearchChange(text: string) {
+        refused = nothingRefused;
+        searchQuery = text;
+        lookUpNames([text]);
+        if (recipientOf(text)) lookUpHoldings(recipientOf(text));
+    }
+
+    function handleIndividualSearchChange(key: string, text: string) {
+        refused = nothingRefused;
+        individualTexts = { ...individualTexts, [key]: text };
+        lookUpNames([text]);
+    }
+
+    /** Fills the fields from this piece down. WalletSearch has checked the list and its length. */
+    function handlePastedAddresses(addresses: string[], first: number) {
+        refused = nothingRefused;
+        const filled = tokens.slice(first, first + addresses.length).map((t, i) => [keyOf(t), addresses[i]]);
+        individualTexts = { ...individualTexts, ...Object.fromEntries(filled) };
+        lookUpNames(addresses);
+    }
+
+    function handleNext() {
+        const typed = typedDestinations(tokens, isIndividualMode, searchQuery, individualTexts);
+        if (tokens.length === 0 || firstWithoutAddress(destinationList(tokens, typed)) !== -1) return;
+        refused = nothingRefused;
+        destinations = typed;
+        sendingView = SendingView.Confirm;
     }
 
     function revokeApproval() {
-        transferTo = zeroAddress;
+        handleSearchChange(zeroAddress);
+        destinations = typedDestinations(tokens, false, zeroAddress, {});
         sendToken();
-    }
-
-    function handlePastedAddresses(addresses: string[], currentTokenId: string) {
-        console.log('Modal received pasted addresses:', addresses, 'for current token:', currentTokenId);
-        if (!isIndividualMode) return;
-        
-        // Find the index of the current token
-        const currentIndex = tokens.findIndex(t => `${t.contractId}-${t.tokenId}` === currentTokenId);
-        if (currentIndex === -1) return;
-        
-        console.log('Current token index:', currentIndex);
-        
-        // Keep existing addresses for tokens before the current one
-        const updatedAddresses = { ...individualAddresses };
-        const updatedNFDs = { ...individualNFDs };
-        
-        // Populate addresses starting from the current token
-        for (let i = 0; i < addresses.length; i++) {
-            const tokenIndex = currentIndex + i;
-            if (tokenIndex < tokens.length) {
-                const token = tokens[tokenIndex];
-                const key = `${token.contractId}-${token.tokenId}`;
-                console.log(`Setting address for token ${tokenIndex}:`, addresses[i]);
-                updatedAddresses[key] = addresses[i];
-                
-                // Update NFDs asynchronously
-                getNFD([addresses[i]]).then((nfd) => {
-                    if (nfd && nfd.length > 0) {
-                        individualNFDs[key] = nfd[0].replacementValue;
-                        // Force a UI update for NFDs
-                        individualNFDs = { ...individualNFDs };
-                    }
-                });
-            }
-        }
-
-        console.log('Updated individualAddresses:', updatedAddresses);
-        // Update the addresses state
-        individualAddresses = updatedAddresses;
     }
 
     async function sendToken(skipReset: boolean = false, retryCurrentToken: boolean = false) {
@@ -200,6 +187,13 @@
         }
         if (fromAddr && fromAddr !== signer.address) {
             sendingError = 'Select the wallet that owns these tokens.';
+            sendingView = SendingView.Error;
+            return;
+        }
+        const targets = destinationList(tokens, destinations);
+        const unaddressed = firstWithoutAddress(targets);
+        if (unaddressed !== -1) {
+            sendingError = `${tokens[unaddressed] ? tokenTitle(tokens[unaddressed]) : 'A piece'} has no valid address to go to. Nothing was signed.`;
             sendingView = SendingView.Error;
             return;
         }
@@ -221,9 +215,6 @@
         inFlight = true;
         let latestToken: Token | undefined;
         try {
-            console.log('send token to', isIndividualMode ? 'multiple addresses' : transferTo);
-            if (!isIndividualMode && transferTo.length === 0) return;
-            if (isIndividualMode && Object.keys(individualAddresses).length !== tokens.length) return;
             if (!skipReset && !retryCurrentToken) {
                 sentCount = 0;
                 tokenTransactions = [];
@@ -233,7 +224,6 @@
             const opts = { acc: { addr: signer.address, sk: new Uint8Array(0) }, formatBytes: false, simulate: true };
             sendingView = SendingView.Sending;
             const initialValues = tokens.map(t => type == 'send' ? t.owner : t.approved);
-            const targets = tokens.map(t => isIndividualMode ? individualAddresses[`${t.contractId}-${t.tokenId}`] : transferTo);
             const { start: startIndex, end: endIndex } = planSendRange(sentCount, tokens.length, retryCurrentToken || skipReset);
             const runResult = await runGroups({
                 start: startIndex, end: endIndex, groupSize: MAX_GROUP_SIZE,
@@ -428,17 +418,15 @@
     function reset(preserveRecipient: boolean = false) {
         stopRun();
         if (!preserveRecipient) {
-            transferTo = '';
-            transferToNFD = '';
             searchQuery = '';
+            isIndividualMode = false;
+            individualTexts = {};
+            refused = nothingRefused;
         }
         sendingError = '';
         noRetry = false;
         sendingView = SendingView.Presend;
         stoppedPartial = false;
-        isIndividualMode = false;
-        individualAddresses = {};
-        individualNFDs = {};
         sentCount = 0;
         tokenTransactions = [];  // Also reset tokenTransactions when doing a full reset
         skippedRanges = [];
@@ -477,90 +465,14 @@
         onClose();
     }
 
-    function handleAddressSelect(address: string) {
-        if (!isIndividualMode) {
-            transferTo = address;
-            searchQuery = address;
-            isSearchOpen = false;  // Close the search dropdown
-            if (transferTo) updateBalances();
-        }
-    }
-
-    async function handleIndividualAddressSelect(tokenId: string, address: string) {
-        individualAddresses[tokenId] = address;
-        if (address && address.length > 0) {
-            const nfds = await getNFD([address]);
-            if (nfds && nfds.length > 0) {
-                individualNFDs[tokenId] = nfds[0].replacementValue;
-            } else {
-                individualNFDs[tokenId] = '';
-            }
-        } else {
-            individualNFDs[tokenId] = '';
-        }
-        // Force a UI update
-        individualAddresses = { ...individualAddresses };
-        individualNFDs = { ...individualNFDs };
-    }
-
-    function handleSearchChange(value: string) {
-        searchQuery = value;
-        // Update transferTo if the value is a valid address (58 characters)
-        if (value.length === 58) {
-            transferTo = value;
-        }
-        // Only clear transferTo if the search query is empty
-        else if (!value) {
-            transferTo = '';
-            transferToNFD = '';
-        }
-        isSearchOpen = value.length > 0;
-    }
-
-    async function handleIndividualSearchChange(tokenId: string, value: string) {
-        individualAddresses[tokenId] = value;
-        if (value && value.length > 0) {
-            const nfds = await getNFD([value]);
-            if (nfds && nfds.length > 0) {
-                individualNFDs[tokenId] = nfds[0].replacementValue;
-            } else {
-                individualNFDs[tokenId] = '';
-            }
-        } else {
-            individualNFDs[tokenId] = '';
-        }
-        // Force a UI update
-        individualAddresses = { ...individualAddresses };
-        individualNFDs = { ...individualNFDs };
-    }
-
-    function handleClickOutside(event: MouseEvent) {
-        const target = event.target as HTMLElement;
-        if (!target.closest('.walletSearchComponent')) {
-            isSearchOpen = false;
-        }
-    }
-
-    function handleKeydown(event: KeyboardEvent) {
-        if (!isSearchOpen) return;
-        
-        const maxIndex = filteredWallets.length - 1;
-        if (event.key === 'ArrowDown') {
-            selected = Math.min(selected + 1, maxIndex);
-        } else if (event.key === 'ArrowUp') {
-            selected = Math.max(selected - 1, 0);
-        } else if (event.key === 'Enter' && filteredWallets.length > 0) {
-            handleAddressSelect(filteredWallets[selected].address);
-        }
-    }
-
     function removeToken(tokenToRemove: Token) {
         tokens = tokens.filter(t => !(t.contractId === tokenToRemove.contractId && t.tokenId === tokenToRemove.tokenId));
-        // Clean up individual addresses if in individual mode
-        if (isIndividualMode) {
-            delete individualAddresses[`${tokenToRemove.contractId}-${tokenToRemove.tokenId}`];
-            delete individualNFDs[`${tokenToRemove.contractId}-${tokenToRemove.tokenId}`];
-        }
+        refused = nothingRefused;
+        const left = leaveOut({ separate: isIndividualMode, single: searchQuery, each: individualTexts }, tokens.map(keyOf));
+        const moved = isIndividualMode && !left.separate;
+        isIndividualMode = left.separate;
+        individualTexts = left.each;
+        if (moved) handleSearchChange(left.single);
         // If no tokens left, close the modal
         if (tokens.length === 0) {
             afterClose();
@@ -569,14 +481,10 @@
 
     onMount(() => {
         const unsubscribe = gate.subscribe(busy => { inFlight = busy; });
-        window.addEventListener('click', handleClickOutside);
-        window.addEventListener('keydown', handleKeydown);
         return () => {
             destroyed = true;
             stopRun();
             unsubscribe();
-            window.removeEventListener('click', handleClickOutside);
-            window.removeEventListener('keydown', handleKeydown);
         };
     });
 </script>
@@ -584,13 +492,16 @@
 {#snippet pieces(list: Token[])}
 	<ul class="border-t border-ink {list.length > 4 ? 'max-h-72 overflow-y-auto overscroll-contain' : ''}">
 		{#each list as t (`${t.contractId}-${t.tokenId}`)}
-			{@const key = `${t.contractId}-${t.tokenId}`}
+			{@const to = destinations.to[keyOf(t)] ?? ''}
 			<li class="border-b border-rule py-2.5">
 				<TxPiece token={t}>
-					{#if isIndividualMode}
+					{#if destinations.individual}
 						<p class="break-all text-sm text-ink-2">
-							{type == 'send' ? 'To' : 'For'} {individualNFDs[key] ? `${individualNFDs[key]}, ` : ''}{individualAddresses[key]}
+							{type == 'send' ? 'To' : 'For'} {names[to] ? `${names[to]}, ` : ''}{to}
 						</p>
+						{#if type == 'send' && to === zeroAddress}
+							<p class="mt-1 text-sm font-medium text-bad">{ZERO_WARNING}</p>
+						{/if}
 					{/if}
 				</TxPiece>
 			</li>
@@ -598,16 +509,21 @@
 	</ul>
 {/snippet}
 
+{#snippet nameOf(text: string | undefined)}
+	{@const name = names[recipientOf(text)]}
+	{#if name}<p class="mt-1.5 text-sm text-ink-2">{name}</p>{/if}
+{/snippet}
+
 {#snippet recipient()}
 	{#if type == 'approve' && transferTo === zeroAddress}
 		<p class="mt-4">Nobody else may move this piece.</p>
-	{:else if !isIndividualMode && type != 'revoke'}
+	{:else if !destinations.individual && type != 'revoke'}
 		<div class="mt-4">
 			<p class="text-sm text-ink-2">{type == 'send' ? 'To' : 'May move it'}</p>
-			{#if transferToNFD.length > 0}<p class="text-lg font-medium">{transferToNFD}</p>{/if}
+			{#if names[transferTo]}<p class="text-lg font-medium">{names[transferTo]}</p>{/if}
 			<p class="break-all">{transferTo}</p>
 			{#if transferTo === zeroAddress}
-				<p class="mt-2 font-medium text-bad">This is the zero address. Nobody can open it, so what goes there is lost.</p>
+				<p class="mt-2 font-medium text-bad">{ZERO_WARNING}</p>
 			{/if}
 		</div>
 	{/if}
@@ -622,8 +538,8 @@
 				<li class="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-rule py-2">
 					<span class="min-w-0 break-words">{moved ? tokenTitle(moved) : `Token ${tx.tokenId}`}</span>
 					<TxLink id={tx.txId} short />
-					{#if isIndividualMode}
-						<span class="w-full break-all text-ink-2">{type == 'send' ? 'To' : 'For'} {individualAddresses[`${tx.contractId}-${tx.tokenId}`]}</span>
+					{#if destinations.individual}
+						<span class="w-full break-all text-ink-2">{type == 'send' ? 'To' : 'For'} {destinations.to[`${tx.contractId}-${tx.tokenId}`]}</span>
 					{/if}
 				</li>
 			{/each}
@@ -662,8 +578,8 @@
 				</label>
 			</div>
 			<ul class="border-t border-ink {isIndividualMode ? '' : 'max-h-72 overflow-y-auto overscroll-contain'}">
-				{#each tokens as t (`${t.contractId}-${t.tokenId}`)}
-					{@const key = `${t.contractId}-${t.tokenId}`}
+				{#each tokens as t, index (keyOf(t))}
+					{@const key = keyOf(t)}
 					<li class="border-b border-rule py-2.5">
 						<div class="flex items-center gap-2">
 							<div class="min-w-0 flex-1"><TxPiece token={t} /></div>
@@ -676,16 +592,16 @@
 							</button>
 						</div>
 						{#if isIndividualMode}
-							<div class="walletSearchComponent mt-2">
+							<div class="mt-2">
 								<WalletSearch
-									onSubmit={(addr) => handleIndividualAddressSelect(key, addr)}
-									onChange={(value) => handleIndividualSearchChange(key, value)}
-									onPasteAddresses={(addresses) => handlePastedAddresses(addresses, key)}
-									showSubmitButton={false}
-									autoFocus={false}
-									value={individualAddresses[key] ?? ''}
+									value={individualTexts[key] ?? ''}
+									onChange={(text) => handleIndividualSearchChange(key, text)}
+									room={tokens.length - index}
+									onPasteAddresses={(addresses) => handlePastedAddresses(addresses, index)}
+								pasteError={refused.key === key ? refused.message : ''}
+								onPasteError={(message) => (refused = { key, message })}
 								/>
-								{#if individualNFDs[key]}<p class="mt-1 text-sm text-ink-2">{individualNFDs[key]}</p>{/if}
+								{@render nameOf(individualTexts[key])}
 							</div>
 						{/if}
 					</li>
@@ -705,14 +621,15 @@
 		{/if}
 
 		{#if !isIndividualMode}
-			<div class="walletSearchComponent mt-5">
+			<div class="mt-5">
 				<p class="mb-1.5">{type == 'send' ? 'Send to' : 'Who may move it'}</p>
 				<WalletSearch
-					onSubmit={handleAddressSelect}
-					onChange={handleSearchChange}
-					showSubmitButton={false}
 					value={searchQuery}
+					onChange={handleSearchChange}
+					pasteError={refused.key === '' ? refused.message : ''}
+					onPasteError={(message) => (refused = { key: '', message })}
 				/>
+				{@render nameOf(searchQuery)}
 			</div>
 		{/if}
 
@@ -722,7 +639,7 @@
 		<div class="h-5 shrink-0"></div>
 		<div class={FOOT}>
 			<button type="button" on:click={afterClose} class={SECONDARY}>Cancel</button>
-			<button type="button" on:click={() => { if (isNextEnabled) sendingView = SendingView.Confirm; }} disabled={!isNextEnabled} class={PRIMARY}>Next</button>
+			<button type="button" on:click={handleNext} disabled={!isNextEnabled} class={PRIMARY}>Next</button>
 		</div>
 	{:else if sendingView === "confirm"}
 		{#if tokens.length == 1}
@@ -732,16 +649,25 @@
 			{@render pieces(tokens)}
 		{/if}
 		{@render recipient()}
-		{#if !isIndividualMode}
+		{#if toZero > 0}
+			<div class="mt-4 border border-bad px-4 py-3">
+				{#if destinations.individual}<p class="mb-1.5 font-medium text-bad">{toZero} of {tokens.length} pieces {toZero === 1 ? 'goes' : 'go'} to the zero address.</p>{/if}
+				<label class="flex min-h-[44px] cursor-pointer items-center gap-3">
+					<input type="checkbox" bind:checked={zeroUnderstood} class="h-5 w-5 shrink-0 accent-magenta" />
+					<span>I understand that what goes to the zero address is lost.</span>
+				</label>
+			</div>
+		{/if}
+		{#if !destinations.individual}
 			<dl class="mt-4 border-t border-ink tabular-nums">
 				<div class="flex items-baseline justify-between gap-4 border-b border-rule py-3">
 					<dt>That wallet has</dt>
 					<dd class="text-right">
-						{selectedVoiBalance === undefined ? 'Checking' : `${selectedVoiBalance.toLocaleString('en-US', { maximumFractionDigits: 6 })} VOI`}{selectedNFTCount === undefined ? '' : `, ${selectedNFTCount.toLocaleString('en-US')} piece${selectedNFTCount === 1 ? '' : 's'}`}
+						{holding === undefined ? 'Checking' : `${holding.voi.toLocaleString('en-US', { maximumFractionDigits: 6 })} VOI`}{holding?.pieces === undefined ? '' : `, ${holding.pieces.toLocaleString('en-US')} piece${holding.pieces === 1 ? '' : 's'}`}
 					</dd>
 				</div>
 			</dl>
-			{#if selectedVoiBalance == 0}
+			{#if holding?.voi === 0}
 				<p role="alert" class="mt-4 border border-bad px-4 py-3 text-bad">
 					{type == 'send' ? 'The recipient has no VOI. Check the address before you send.' : 'This address has no VOI. Check it before you continue.'}
 				</p>
@@ -754,7 +680,7 @@
 		<div class="h-5 shrink-0"></div>
 		<div class={FOOT}>
 			<button type="button" on:click={handleReset(true)} disabled={inFlight} class={SECONDARY}>Back</button>
-			<button type="button" on:click={() => sendToken()} disabled={inFlight} class={PRIMARY}>
+			<button type="button" on:click={() => sendToken()} disabled={inFlight || (toZero > 0 && !zeroUnderstood)} class={PRIMARY}>
 				{type == 'send' ? (tokens.length > 1 ? `Send ${tokens.length} pieces` : 'Send') : transferTo === zeroAddress ? 'Remove the permission' : 'Give permission'}
 			</button>
 		</div>
@@ -794,7 +720,7 @@
 				{/if}
 			</p>
 			{#if type == 'revoke'}<p class="mt-1.5">This piece is no longer for sale.</p>{/if}
-			{#if type == 'send' && isIndividualMode}<p class="mt-1.5">Each piece went to its own recipient.</p>{/if}
+			{#if type == 'send' && destinations.individual}<p class="mt-1.5">Each piece went to its own recipient.</p>{/if}
 		</div>
 		{@render recipient()}
 		{@render transactions()}
