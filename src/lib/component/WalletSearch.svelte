@@ -1,316 +1,231 @@
+<script module lang="ts">
+	const TYPING_PAUSE = 250;
+	let fields = 0;
+</script>
+
 <script lang="ts">
 	/*
-        A Svelte component containing an input field and submit button.
+        The field for a recipient in the send dialog. It holds only its text, which the dialog owns: a text that is a valid address is the recipient, and any other text is none (see recipients.ts). Choosing a suggestion puts its address into the field, so the field always shows what was chosen.
 
-        When text is entered into the input field, if the text contains a period, a search is performed to look for an NFDomain. If an NFDomain match is found, a listing of unverified addresses attached to that NFDomain is shown below the input box as an "autocomplete", and a user is able to select one of the addresses.
-
-        IF the user selects one of the addresses from the NFDomain, enters a full wallet address and presses enter, or clicks the submit button THEN open the page /wallet/[ADDRESS] where [ADDRESS] is the selected address in the input component.
-
-        Things to utilize:
-        Tailwind for styling
-
-        Requirements:
-        Both light and dark mode compatible
+        In an empty field it offers the connected wallets. For other text it searches enVoi names, or looks up the addresses of a name with ".algo".
     */
 
 	import { getAddressesForNFD } from '$lib/utils/nfd';
-	import { toast } from '@zerodevx/svelte-toast';
-	import { onMount, onDestroy } from 'svelte';
-	import { connectedWallets, selectedWallet } from '$lib/wallet';
-    import { searchEnvoi, type EnvoiSearchResult } from '$lib/utils/envoi';
+	import { onDestroy, onMount, tick } from 'svelte';
+	import { connectedWallets } from '$lib/wallet';
+	import { searchEnvoi } from '$lib/utils/envoi';
+	import {
+		answerIsCurrent,
+		enterTakes,
+		fieldNote,
+		fieldText,
+		readPaste,
+		recipientOf,
+		usableSuggestions,
+		type Suggestion
+	} from '$lib/utils/recipients';
 
-	let searchText = '';
-	/**
-	 * @type {string | any[]}
-	 */
-	let addressList: string[] = [];
-    let filteredWallets: EnvoiSearchResult[] = [];
+	export let value: string = '';
+	/** Every edit and every choice, with all the text that the field holds from now on. */
+	export let onChange: (text: string) => void;
+	/** How many pieces a pasted list may fill, from this field down. Null for one recipient. */
+	export let room: number | null = null;
+	export let onPasteAddresses: (addresses: string[]) => void = () => {};
+	/** Why the last paste into this field was refused. The dialog drops it with the next change. */
+	export let pasteError: string = '';
+	export let onPasteError: (message: string) => void;
+
+	const id = `wallet-field-${++fields}`;
+	let componentElement: HTMLDivElement;
+	let inputElement: HTMLInputElement;
+	let suggestions: Suggestion[] = [];
+	let connected = false; // the suggestions are the connected wallets
 	let selectedAddressIndex = -1;
-	let windowDefined = false;
-    let componentElement: any;
-    let inputElement: HTMLInputElement;
-    let isOpen = false;
-    export let onSubmit: (addr: string) => void = () => {};
-    export let onChange: (addr: string) => void = () => {};
-    export let loadPreviousValue: boolean = false;
-    export let showSubmitButton: boolean = true;
-    export let onPasteAddresses: (addresses: string[]) => void = () => {};
-    export let autoFocus: boolean = false;
-    export let value: string = '';
+	let search: 'idle' | 'searching' | 'answered' = 'idle';
+	let request = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
 
-    function init(el: HTMLInputElement) {
-        inputElement = el;
-        if (autoFocus) {
-            el.focus();
-        }
-    }
+	let known = value;
+	$: if (value !== known) {
+		// The dialog changed the text, for example with a list that was pasted in another field.
+		known = value;
+		close();
+	}
+	$: note = fieldNote(value, search, suggestions.length);
 
-	// Function to handle text input changes
-	async function handleInput(event: Event) {
-        const target = event.target as HTMLInputElement;
-        searchText = target.value;
-        onChange(searchText);
-        filteredWallets = [];
-        addressList = [];
-
-		if (searchText.includes('.algo')) {
-			const addresses = await getAddressesForNFD(searchText);
-            addressList = addresses;
-		}
-        else if (searchText.length == 58) {
-            filteredWallets = [{ address: searchText, name: searchText, metadata: {} }];
-        }
-        else if (searchText.length >= 2) {
-            const results = await searchEnvoi(searchText);
-            filteredWallets = results;
-        }
-    }
-
-	// Function to handle address selection or submit
-	function handleSubmit(addr?: string) {
-        if (loadPreviousValue) {
-            localStorage.setItem('searchText', searchText);
-        }
-
-        if (selectedAddressIndex >= 0) {
-            if (selectedAddressIndex < addressList.length) {
-                addr = addressList[selectedAddressIndex];
-            } else if (filteredWallets.length > 0) {
-                addr = filteredWallets[selectedAddressIndex - addressList.length].address;
-            }
-        }
-
-        if (!addr && searchText.length != 58) {
-            if (addressList.length == 0 && filteredWallets.length == 0) {
-                toast.push('Invalid address');
-            }
-            else {
-                toast.push('Please select an address');
-            }
-            return;
-        }
-
-        if (searchText.length == 0 && addr) {
-            searchText = addr;
-        }
-
-        searchText = addr ?? searchText;
-        onSubmit(addr ?? searchText);
-        addressList = [];
-        filteredWallets = [];
-        isOpen = false;
+	/** Takes the suggestions away, and with them any answer that is still on its way. */
+	function close() {
+		clearTimeout(timer);
+		request += 1;
+		suggestions = [];
+		connected = false;
+		selectedAddressIndex = -1;
+		search = 'idle';
 	}
 
-    function handleClickOutside(event: MouseEvent) {
-        if (!componentElement.contains(event.target)) {
-            addressList = [];
-            filteredWallets = [];
-            isOpen = false;
-        }
-    }
+	function setText(text: string) {
+		close();
+		known = fieldText(text);
+		// The dialog may hold this text already, and then nothing else would write it into the field.
+		if (inputElement.value !== known) inputElement.value = known;
+		onChange(known);
+	}
 
-    function handleClick() {
-        if (document.activeElement !== inputElement) return;
-        isOpen = true;
-        if (searchText.length == 0) {
-            addressList = [...new Set($connectedWallets.map((wallet) => wallet.address))];
-            filteredWallets = [];
-        }
-        else {
-            selectedAddressIndex = -1;
-            onChange(searchText);
-            filteredWallets = [];
-            addressList = [];
-            if (searchText.includes('.algo')) {
-                getAddressesForNFD(searchText).then(addresses => {
-                    addressList = addresses;
-                });
-            }
-            else if (searchText.length == 58) {
-                filteredWallets = [{ address: searchText, name: searchText, metadata: {} }];
-            }
-            else if (searchText.length >= 2) {
-                searchEnvoi(searchText).then(results => {
-                    filteredWallets = results;
-                });
-            }
-        }
-    }
+	function handleInput() {
+		setText(inputElement.value);
+		startSearch();
+	}
 
-    function handleKeydown(event: KeyboardEvent) {
-        if (document.activeElement !== inputElement) return;
-        
-        const totalResults = addressList.length + filteredWallets.length;
-        
-        if (event.key === 'Escape') {
-            addressList = [];
-            filteredWallets = [];
-            selectedAddressIndex = -1;
-            isOpen = false;
-        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            if (searchText && totalResults === 0) {
-                handleInput(event);
-            } else {
-                selectedAddressIndex = event.key === 'ArrowUp'
-                    ? Math.max(0, selectedAddressIndex - 1)
-                    : Math.min(totalResults - 1, selectedAddressIndex + 1);
-            }
-            event.preventDefault();
-        } else if (event.key === 'Enter') {
-            let addr;
-            if (selectedAddressIndex >= 0) {
-                if (selectedAddressIndex < addressList.length) {
-                    addr = addressList[selectedAddressIndex];
-                } else {
-                    addr = filteredWallets[selectedAddressIndex - addressList.length].address;
-                }
-            }
-            else if (addressList.length > 0) {
-                addr = addressList[0];
-            }
-            else if (filteredWallets.length > 0) {
-                addr = filteredWallets[0].address;
-            }
-            else {
-                addr = searchText;
-            }
-            handleSubmit(addr);
-            event.preventDefault();
-        } else if (event.key === 'f' && event.ctrlKey) {
-            inputElement.focus();
-            event.preventDefault();
-        }
-    }
+	function startSearch() {
+		const text = known;
+		const pattern = text.trim();
+		if (pattern.length < 2 || recipientOf(text)) return;
+		close();
+		const asked = { id: request, text };
+		search = 'searching';
+		timer = setTimeout(async () => {
+			let found: Suggestion[] = [];
+			try {
+				found = pattern.includes('.algo')
+					? (await getAddressesForNFD(pattern)).map((address) => ({ address, name: pattern }))
+					: await searchEnvoi(pattern);
+			} catch {
+				// An answer that cannot be read has no suggestions.
+			}
+			if (!answerIsCurrent(asked, { id: request, text: known })) return;
+			suggestions = usableSuggestions(found);
+			search = 'answered';
+		}, TYPING_PAUSE);
+	}
+
+	/** Shows what there is to choose for the text as it is, without changing it. */
+	function offer() {
+		if (suggestions.length > 0 || search !== 'idle') return;
+		if (known.trim()) {
+			startSearch();
+			return;
+		}
+		const addresses = [...new Set($connectedWallets.map((wallet) => wallet.address))];
+		suggestions = usableSuggestions(
+			addresses.map((address) => ({ address, name: 'Connected wallet' }))
+		);
+		connected = true;
+	}
+
+	function choose(address: string) {
+		if (address) setText(address);
+	}
+
+	function handleClickOutside(event: MouseEvent) {
+		if (!componentElement.contains(event.target as Node)) close();
+	}
+
+	async function handleKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') {
+			close();
+		} else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+			event.preventDefault();
+			if (suggestions.length === 0) {
+				offer();
+				return;
+			}
+			selectedAddressIndex =
+				event.key === 'ArrowUp'
+					? Math.max(0, selectedAddressIndex - 1)
+					: Math.min(suggestions.length - 1, selectedAddressIndex + 1);
+			await tick();
+			document
+				.getElementById(`${id}-option-${selectedAddressIndex}`)
+				?.scrollIntoView({ block: 'nearest' });
+		} else if (event.key === 'Enter') {
+			event.preventDefault();
+			choose(enterTakes(known, suggestions, selectedAddressIndex));
+		}
+	}
+
+	function handlePaste(event: ClipboardEvent) {
+		const paste = readPaste(event.clipboardData?.getData('text') ?? '', room);
+		if (paste.kind === 'text') return;
+		event.preventDefault();
+		if (paste.kind === 'refuse') {
+			onPasteError(paste.message);
+		} else if (paste.addresses.length === 1) {
+			setText(paste.addresses[0]);
+		} else {
+			close();
+			onPasteAddresses(paste.addresses);
+		}
+	}
 
 	onMount(() => {
-        windowDefined = typeof window !== 'undefined';
-        if (windowDefined) {
-            window.addEventListener('keydown', handleKeydown);
-            document.addEventListener('click', handleClickOutside);
-
-            if (loadPreviousValue) {
-                const storedSearchText = localStorage.getItem('searchText');
-                if (storedSearchText) {
-                    searchText = storedSearchText;
-                }
-            }
-        }
+		// The dialog keeps clicks to itself, so listen before they get there.
+		document.addEventListener('click', handleClickOutside, { capture: true });
+		return () => document.removeEventListener('click', handleClickOutside, { capture: true });
 	});
 
-	onDestroy(() => {
-		if (windowDefined) {
-			window.removeEventListener('keydown', handleKeydown);
-            document.removeEventListener('click', handleClickOutside);
-		}
-	});
-
-    function handlePaste(event: ClipboardEvent) {
-        const pastedText = event.clipboardData?.getData('text');
-        if (!pastedText) return;
-
-        console.log('Raw pasted text:', pastedText);
-
-        // Split by newlines first, then try other delimiters if we don't get valid addresses
-        let potentialAddresses = pastedText
-            .split(/[\n\r]+/) // Split by newlines first
-            .map(line => line.trim())
-            .filter(line => line.length > 0);
-
-        console.log('After newline split:', potentialAddresses);
-
-        // If we don't have multiple lines, try splitting by other delimiters
-        if (potentialAddresses.length <= 1) {
-            potentialAddresses = pastedText
-                .split(/[,\t\s]+/)
-                .map(addr => addr.trim())
-                .filter(addr => addr.length > 0);
-            console.log('After delimiter split:', potentialAddresses);
-        }
-
-        // Filter for valid Algorand addresses
-        const validAddresses = potentialAddresses.filter(addr => addr.length === 58);
-        console.log('Valid addresses:', validAddresses);
-
-        if (validAddresses.length > 0) {
-            event.preventDefault();
-            onPasteAddresses(validAddresses);
-            searchText = validAddresses[0];
-            onChange(validAddresses[0]);
-            isOpen = false;
-        }
-    }
+	onDestroy(close);
 </script>
 
 <div class="relative" bind:this={componentElement}>
-	<div class="flex border border-ink-2 bg-ground hover:border-ink">
+	<div class="flex border bg-ground {pasteError ? 'border-bad' : 'border-ink-2 hover:border-ink'}">
 		<input
 			type="text"
-			use:init
+			bind:this={inputElement}
 			{value}
-			on:input={(event) => { isOpen = true; handleInput(event); }}
-			on:click={handleClick}
+			on:input={handleInput}
+			on:click={offer}
+			on:keydown={handleKeydown}
 			on:paste={handlePaste}
 			class="h-11 min-w-0 flex-1 rounded-none border-0 bg-transparent px-3 text-base text-ink placeholder:text-ink-2 focus:ring-0"
 			placeholder="Address or enVoi name"
 			aria-label="Wallet address or enVoi name"
 			role="combobox"
 			aria-autocomplete="list"
-			aria-expanded={isOpen && (addressList.length > 0 || filteredWallets.length > 0)}
-			aria-controls="wallet-results"
+			aria-expanded={suggestions.length > 0}
+			aria-controls="{id}-results"
+			aria-activedescendant={selectedAddressIndex >= 0
+				? `${id}-option-${selectedAddressIndex}`
+				: undefined}
+			aria-describedby="{id}-note"
 			autocomplete="off"
 			autocapitalize="off"
 			spellcheck="false"
 		/>
-		{#if value || searchText}
+		{#if value}
 			<button
 				type="button"
-				on:click={() => { searchText = ''; addressList = []; filteredWallets = []; isOpen = false; onChange(''); }}
+				on:click={() => setText('')}
 				class="h-11 shrink-0 px-3 text-sm text-ink underline underline-offset-4 hover:text-magenta"
 				>Clear</button
-			>
-		{/if}
-		{#if showSubmitButton}
-			<button
-				type="button"
-				on:click={() => handleSubmit(undefined)}
-				class="h-11 shrink-0 border-l border-ink-2 px-4 font-medium text-magenta hover:bg-magenta hover:text-magenta-contrast"
-				>Submit</button
 			>
 		{/if}
 	</div>
 
 	<!-- In the flow, so a long list scrolls with the dialog instead of being cut off by it. -->
-	{#if isOpen && (addressList.length > 0 || filteredWallets.length > 0)}
-		<ul id="wallet-results" role="listbox" aria-label="Wallets" class="max-h-64 overflow-y-auto overscroll-contain border border-t-0 border-ink-2">
-			{#each addressList as address, index}
+	{#if suggestions.length > 0}
+		<ul
+			id="{id}-results"
+			role="listbox"
+			aria-label="Wallets"
+			class="max-h-64 overflow-y-auto overscroll-contain border border-t-0 border-ink-2"
+		>
+			{#each suggestions as wallet, index}
 				<li role="presentation" class="border-b border-rule last:border-b-0">
 					<button
 						type="button"
 						role="option"
+						id="{id}-option-{index}"
 						aria-selected={index === selectedAddressIndex}
 						on:mouseover={() => (selectedAddressIndex = index)}
 						on:focus={() => (selectedAddressIndex = index)}
-						on:click={() => handleSubmit(address)}
+						on:click={() => choose(wallet.address)}
 						class="block min-h-[52px] w-full border-l-4 border-transparent px-3 py-2 text-left aria-selected:border-magenta aria-selected:bg-water"
 					>
-						<span class="block text-sm text-ink-2">Connected wallet</span>
-						<span class="block truncate">{address}</span>
-					</button>
-				</li>
-			{/each}
-			{#each filteredWallets as wallet, index}
-				<li role="presentation" class="border-b border-rule last:border-b-0">
-					<button
-						type="button"
-						role="option"
-						aria-selected={index + addressList.length === selectedAddressIndex}
-						on:mouseover={() => (selectedAddressIndex = index + addressList.length)}
-						on:focus={() => (selectedAddressIndex = index + addressList.length)}
-						on:click={() => handleSubmit(wallet.address)}
-						class="block min-h-[52px] w-full border-l-4 border-transparent px-3 py-2 text-left aria-selected:border-magenta aria-selected:bg-water"
-					>
-						<span class="block truncate font-medium">{wallet.name}</span>
-						{#if wallet.name !== wallet.address}
+						{#if connected}
+							<span class="block text-sm text-ink-2">{wallet.name}</span>
+							<span class="block truncate">{wallet.address}</span>
+						{:else}
+							<span class="block truncate font-medium">{wallet.name}</span>
 							<span class="block truncate text-sm text-ink-2">{wallet.address}</span>
 						{/if}
 					</button>
@@ -318,4 +233,14 @@
 			{/each}
 		</ul>
 	{/if}
+	<div id="{id}-note" role="status" class="text-sm text-ink-2">
+		{#if search === 'searching'}
+			<p class="flex min-h-[52px] items-center border border-t-0 border-ink-2 px-3">{note}</p>
+		{:else if note}
+			<p class="mt-1.5">{note}</p>
+		{/if}
+	</div>
+	<div role="alert" class="text-sm text-bad">
+		{#if pasteError}<p class="mt-1.5 break-words">{pasteError}</p>{/if}
+	</div>
 </div>
