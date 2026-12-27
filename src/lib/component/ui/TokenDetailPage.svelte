@@ -366,13 +366,28 @@
         const submittedToken = token;
         try {
             const { contractId, tokenId, approved: initialApproved } = submittedToken;
-            if (initialApproved !== zeroAddress) {
-                // The page may not have read the listing yet, so look again before anything is paid.
+            // The page can be behind, so read the piece and its listing again before anything is paid.
+            const isStale = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || token !== submittedToken;
+            const [current] = await getTokens({ contractId, tokenId, invalidate: true });
+            if (isStale()) return;
+            if (!current) {
+                arcpayNotice = 'The piece could not be checked for an open listing. Try again in a moment.';
+                return;
+            }
+            if (current.approved !== initialApproved || current.owner !== submittedToken.owner) {
                 invalidateListingsCache();
+                token = current;
+                arcpayNotice = 'This piece has changed since the page loaded. The page now shows it as it is.';
+                return;
+            }
+            if (initialApproved !== zeroAddress) {
+                invalidateListingsCache();
+                const arcpayListing = await getTokenListing(submittedToken);
+                if (isStale()) return;
                 await getMarketData();
-                if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || token !== submittedToken) return;
-                if (openOf(listing)) {
-                    arcpayNotice = 'This piece is already listed. The page now shows its listing.';
+                if (isStale()) return;
+                if (arcpayListing || openOf(listing)) {
+                    arcpayNotice = 'This piece is already listed. Cancel that listing before you make a new one.';
                     return;
                 }
             }
