@@ -366,6 +366,16 @@
         const submittedToken = token;
         try {
             const { contractId, tokenId, approved: initialApproved } = submittedToken;
+            if (initialApproved !== zeroAddress) {
+                // The page may not have read the listing yet, so look again before anything is paid.
+                invalidateListingsCache();
+                await getMarketData();
+                if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || token !== submittedToken) return;
+                if (openOf(listing)) {
+                    arcpayNotice = 'This piece is already listed. The page now shows its listing.';
+                    return;
+                }
+            }
             const listingId = await listTokenArcpay(submittedToken);
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
             if (!hasArcpayResult(listingId)) {
