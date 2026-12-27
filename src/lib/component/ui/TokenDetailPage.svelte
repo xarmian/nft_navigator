@@ -7,11 +7,17 @@
 	import { PRIMARY, REMOVING, SECONDARY } from '$lib/component/token/buttons';
 	import { focusInside } from '$lib/component/token/focusInside';
 	import { priceText } from '$lib/component/token/priceText';
+	import { saleAction } from '$lib/component/token/saleAction';
 	import { WVOI2_CONTRACT_ID } from '$lib/data/constants';
 	import { pieceKey, shortAddress } from '$lib/market/piece';
 	import { tokenPiece, tokenTitle } from '$lib/market/wallets';
 
 	const VOI_CURRENCY = { unitName: 'VOI', decimals: 6 };
+
+	/** The listing, unless it has been sold or deleted. */
+	function openOf(listing: Listing | null): Listing | null {
+		return listing && !listing.sale && !listing.delete ? listing : null;
+	}
 
 	/** Most prices are in VOI, so the first paint does not wait for the currency to be looked up. */
 	function priceOf(
@@ -349,6 +355,8 @@
 
     async function listArcpay() {
         if (!browser) return;
+        // A second listing would leave the first one open and take another payment.
+        if (saleAction(openOf(listing)) !== 'list') return;
         const ticket = arcpayGate.tryStart();
         if (ticket === null) { arcpayNotice = walletBusyNotice; return; }
         const myRun = ++arcpayRun;
@@ -358,6 +366,31 @@
         const submittedToken = token;
         try {
             const { contractId, tokenId, approved: initialApproved } = submittedToken;
+            // The page can be behind, so read the piece and its listing again before anything is paid.
+            const isStale = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || token !== submittedToken;
+            const [current] = await getTokens({ contractId, tokenId, invalidate: true });
+            if (isStale()) return;
+            if (!current) {
+                arcpayNotice = 'The piece could not be checked for an open listing. Try again in a moment.';
+                return;
+            }
+            if (current.approved !== initialApproved || current.owner !== submittedToken.owner) {
+                invalidateListingsCache();
+                token = current;
+                arcpayNotice = 'This piece has changed since the page loaded. The page now shows it as it is.';
+                return;
+            }
+            if (initialApproved !== zeroAddress) {
+                invalidateListingsCache();
+                const arcpayListing = await getTokenListing(submittedToken);
+                if (isStale()) return;
+                await getMarketData();
+                if (isStale()) return;
+                if (arcpayListing || openOf(listing)) {
+                    arcpayNotice = 'This piece is already listed. Cancel that listing before you make a new one.';
+                    return;
+                }
+            }
             const listingId = await listTokenArcpay(submittedToken);
             if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
             if (!hasArcpayResult(listingId)) {
@@ -578,7 +611,8 @@
 	{@const name = tokenTitle(token, collection)}
 	{@const avatar = token.metadata?.envoiMetadata?.avatar}
 	{@const burned = String(token.isBurned) === 'true'}
-	{@const open = listing && !listing.sale && !listing.delete ? listing : null}
+	{@const open = openOf(listing)}
+	{@const action = saleAction(open)}
 	{@const mine = !!$selectedWallet && isTokenOwner}
 	{@const helper = !!$selectedWallet && isTokenApproved && !mine}
 	{@const watching = !!$selectedWallet?.isWatch}
@@ -675,7 +709,14 @@
 								You are watching this address. To change anything here, connect a wallet that can sign.
 							</p>
 						{/if}
-						<SaleButton listed={!!open} onArcpay={open?.source === 'arcpay'} onlist={listToken} onlistArcpay={listArcpay} class="mt-4 w-full {isModal ? '' : 'max-lg:hidden'}" />
+						{#if action === 'cancel'}
+							<p class="mt-3">
+								To change it, cancel this listing first, then list the piece again. A new Arcpay
+								listing takes another 500.7 VOI.
+							</p>
+						{:else}
+							<SaleButton {action} onlist={listToken} oncancel={cancelListing} class="mt-4 w-full {isModal ? '' : 'max-lg:hidden'}" />
+						{/if}
 						<div class="mt-3 grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
 							{#if !open}
 								<button type="button" class={SECONDARY} on:click={listArcpay}>List on Arcpay</button>
@@ -690,6 +731,12 @@
 								<button type="button" class={REMOVING} on:click={cancelListing}>Cancel listing</button>
 							{/if}
 						</div>
+						{#if !open}
+							<p class="mt-3 text-sm text-ink-2">
+								Listing on Arcpay asks for two signatures. The second puts 500.7 VOI into the
+								listing's contract.
+							</p>
+						{/if}
 						{#if mine}
 							<p class="mt-3 text-sm text-ink-2">
 								Permission lets another address move this piece out of your wallet. A marketplace
@@ -714,7 +761,7 @@
 		>
 			{#if mine || helper}
 				<a href="#action-{token.tokenId}" class="action shrink-0">All actions</a>
-				<SaleButton listed={!!open} onArcpay={open?.source === 'arcpay'} onlist={listToken} onlistArcpay={listArcpay} class="min-w-0 flex-1" />
+				<SaleButton {action} onlist={listToken} oncancel={cancelListing} class="min-w-0 flex-1" />
 			{:else}
 				{#if price && (!$selectedWallet || watching)}
 					<p class="min-w-0 flex-1 text-lg font-semibold leading-tight tabular-nums text-magenta">

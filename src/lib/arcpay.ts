@@ -1,4 +1,5 @@
 import type { ArcpayClient } from 'arcpay-sdk';
+import algosdk from 'algosdk';
 import { PUBLIC_ARCPAY_KEY } from '$env/static/public';
 import { get } from 'svelte/store';
 import type { Token } from './data/types';
@@ -204,7 +205,9 @@ export const getListings = async (token?: Token, invalidate: boolean = false): P
     }
 }
 
-// Helper function to get listing for a specific token
+// Helper function to get listing for a specific token.
+// A new listing is paid for while it is still pending. A listing can stay active after its piece was moved or listed elsewhere, so only the one whose
+// contract may still move the piece counts.
 export const getTokenListing = async (token: Token): Promise<Listing | null> => {
     // Get all listings (this will use cache if available)
     const listings = await getListings();
@@ -212,7 +215,8 @@ export const getTokenListing = async (token: Token): Promise<Listing | null> => 
     // Find and return the specific token's listing
     return listings.find((listing) => 
         listing.asset_id === `${token.contractId}/${token.tokenId}` && 
-        listing.status === 'active'
+        (listing.status === 'active' || listing.status === 'pending') &&
+        algosdk.getApplicationAddress(Number(listing.app_id)).toString() === token.approved
     ) || null;
 }
 

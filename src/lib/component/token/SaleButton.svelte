@@ -1,20 +1,22 @@
 <script lang="ts">
-	import { PRIMARY } from './buttons';
+	import { PRIMARY, REMOVING } from './buttons';
+	import type { SaleAction } from './saleAction';
 
 	type Props = {
-		listed: boolean;
-		onArcpay: boolean;
+		action: SaleAction;
 		onlist: () => void;
-		onlistArcpay: () => void;
+		oncancel: () => void;
 		class?: string;
 	};
 
-	let { listed, onArcpay, onlist, onlistArcpay, class: extra = '' }: Props = $props();
+	let { action, onlist, oncancel, class: extra = '' }: Props = $props();
 </script>
 
-<button
-	type="button"
-	class="{PRIMARY} {extra}"
-	onclick={() => (onArcpay ? onlistArcpay() : onlist())}
-	>{onArcpay ? 'Change the Arcpay listing' : listed ? 'Change the price' : 'List for sale'}</button
->
+{#if action === 'cancel'}
+	<button type="button" class="{REMOVING} {extra}" onclick={() => oncancel()}>Cancel listing</button
+	>
+{:else}
+	<button type="button" class="{PRIMARY} {extra}" onclick={() => onlist()}
+		>{action === 'price' ? 'Change the price' : 'List for sale'}</button
+	>
+{/if}
