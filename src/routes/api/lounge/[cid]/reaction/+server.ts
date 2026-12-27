@@ -39,7 +39,10 @@ export const POST: RequestHandler = async ({ request, cookies, locals }) => {
     }
 
     // Post reaction to supabase
-    await postReaction(messageId, commentId, walletId, parseInt(reaction));
+    const status = await postReaction(messageId, commentId, walletId, parseInt(reaction));
+    if (!status) {
+        throw error(500, 'Your reaction was not saved. Try again in a moment.');
+    }
 
     const action = {
         action: 'post_reaction',

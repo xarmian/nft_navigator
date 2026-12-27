@@ -84,11 +84,14 @@ export const actions = {
 
     // post message to supabase
     const messageId = await postMessage(message);
+    if (messageId === null) {
+      error(500, { message: 'Your post was not saved. Try again in a moment.' });
+    }
 
-    if (messageId && files.length > 0) {
+    if (files.length > 0) {
       for (const [idx, file] of files.entries()) {
         // store file in supabase
-        await storeMessageImage(imageIds[idx], messageId, idx, 'messages-images', file, 480, 480);
+        await storeMessageImage(imageIds[idx], String(messageId), idx, 'messages-images', file, 480, 480);
       }
     }
 
@@ -140,7 +143,10 @@ export const actions = {
     };
 
     // post comment to supabase
-    await postComment(c);
+    const status = await postComment(c);
+    if (!status) {
+      error(500, { message: 'Your reply was not saved. Try again in a moment.' });
+    }
 
     const action = {
       action: 'post_comment',
@@ -187,7 +193,10 @@ export const actions = {
     }
 
    // post reaction to supabase
-    await postReaction(messageId, commentId, walletId, parseInt(reaction));
+    const status = await postReaction(messageId, commentId, walletId, parseInt(reaction));
+    if (!status) {
+      error(500, { message: 'Your reaction was not saved. Try again in a moment.' });
+    }
 
     const action = {
       action: 'post_reaction',

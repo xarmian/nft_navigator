@@ -1,5 +1,6 @@
 // src/lib/supabase-server.ts
 import type { IPoll } from '$lib/data/types';
+import { insertMessage, insertComment, sendReaction } from '$lib/utils/loungeWrites';
 import { createClient } from '@supabase/supabase-js';
 import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$env/static/public';
 import { PRIVATE_SUPABASE_ROLE_KEY } from '$env/static/private';
@@ -264,26 +265,11 @@ export const getUserData = async (userId: string) => {
 
 // postMessage
 export const postMessage = async (message: PMessage) => {
-    const { data, error } = await supabasePrivateClient.from('messages').insert(message).select();
-
-    if (error) {
-        console.error('Error inserting message:', error);
-    } else if (data) {
-        const insertedId = data[0].id;
-        return insertedId;
-    }
-
-    return null;
+    return insertMessage(supabasePrivateClient, message);
 }
 
 export const postComment = async ( comment: PComment) => {
-    const { data, error } = await supabasePrivateClient.from('comments').insert(comment);
-
-    if (error) {
-    console.error('postComment',error);
-    }
-
-    return data;
+    return insertComment(supabasePrivateClient, comment);
 }
 
 export const saveAction = async (action: PAction) => {
@@ -307,13 +293,7 @@ export const getAction = async (action: string, address: string) => {
 }
 
 export const postReaction = async (p_message_id: number, p_comment_id: number | null, p_wallet_id: string, p_reaction: number) => {
-    const { data, error } = await supabasePrivateClient.rpc('handle_reaction_json', { p_message_id, p_comment_id, p_wallet_id, p_reaction });
-
-    if (error) {
-        console.error('postReaction', error);
-    }
-
-    return data;
+    return sendReaction(supabasePrivateClient, p_message_id, p_comment_id, p_wallet_id, p_reaction);
 }
 
 export const postPollVote = async (p_message_id: number, p_wallet_id: string, p_response: number): Promise<boolean> => {

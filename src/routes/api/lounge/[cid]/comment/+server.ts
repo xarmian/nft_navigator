@@ -40,7 +40,10 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
     };
 
     // Post comment to supabase
-    await postComment(c);
+    const status = await postComment(c);
+    if (!status) {
+        throw error(500, 'Your reply was not saved. Try again in a moment.');
+    }
 
     const action = {
         action: 'post_comment',
