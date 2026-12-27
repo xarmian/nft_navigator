@@ -91,11 +91,14 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
 
     // Post message to supabase
     const messageId = await postMessage(message);
+    if (messageId === null) {
+        throw error(500, 'Your post was not saved. Try again in a moment.');
+    }
 
-    if (messageId && files.length > 0) {
+    if (files.length > 0) {
         for (const [idx, file] of files.entries()) {
             // Store file in supabase
-            await storeMessageImage(imageIds[idx], messageId, idx, 'messages-images', file, 480, 480);
+            await storeMessageImage(imageIds[idx], String(messageId), idx, 'messages-images', file, 480, 480);
         }
     }
 
