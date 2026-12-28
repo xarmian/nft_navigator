@@ -1,0 +1,25 @@
+diff --git a/node_modules/arcpay-sdk/dist/main-B65MhbjV.js b/node_modules/arcpay-sdk/dist/main-B65MhbjV.js
+index e8f8f43..e75e678 100644
+--- a/node_modules/arcpay-sdk/dist/main-B65MhbjV.js
++++ b/node_modules/arcpay-sdk/dist/main-B65MhbjV.js
+@@ -4169,6 +4169,11 @@ function j(t, e = 32) {
+   const n = [];
+   for (let r = 0; r < e; r++)
+     n.push(0);
++  if (typeof t == "bigint") {
++    for (let r = n.length - 1; r >= 0; r--)
++      n[r] = Number(t & 255n), t >>= 8n;
++    return new Uint8Array(n);
++  }
+   for (let r = n.length - 1; r >= 0; r--) {
+     const s = t & 255;
+     n[r] = s, t = (t - s) / 256;
+@@ -16990,7 +16995,7 @@ function Ii(t, e) {
+       n.push(e.asset.id), n.push(e.asset.name);
+     else if (t.chain === "voi") {
+       const [r, s] = e.asset.id.split("/");
+-      n.push(parseInt(r), parseInt(s));
++      n.push(parseInt(r), BigInt(s));
+     } else
+       n.push(parseInt(e.asset.id));
+   } catch (r) {
