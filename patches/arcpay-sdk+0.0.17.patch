@@ -1,5 +1,5 @@
 diff --git a/node_modules/arcpay-sdk/dist/main-B65MhbjV.js b/node_modules/arcpay-sdk/dist/main-B65MhbjV.js
-index e8f8f43..e75e678 100644
+index e8f8f43..539d40b 100644
 --- a/node_modules/arcpay-sdk/dist/main-B65MhbjV.js
 +++ b/node_modules/arcpay-sdk/dist/main-B65MhbjV.js
 @@ -4169,6 +4169,12 @@ function j(t, e = 32) {
@@ -15,7 +15,56 @@ index e8f8f43..e75e678 100644
    for (let r = n.length - 1; r >= 0; r--) {
      const s = t & 255;
      n[r] = s, t = (t - s) / 256;
-@@ -16990,7 +16996,7 @@ function Ii(t, e) {
+@@ -8035,9 +8041,23 @@ const b0 = /* @__PURE__ */ Gl(h0, [["render", v0], ["__scopeId", "data-v-d3e3763
+     async function p(h) {
+       var f;
+       if (r && s && ((f = n.account) != null && f.address))
+-        return r.services.getAddressAssets(s.algodClient, n.account.address, h, 25).then((g) => (o.value.push(...g), o.value.findIndex((m) => m.id === n.defaultValue) !== -1 && (i.value = n.defaultValue || ""), g.length));
++        return r.services.getAddressAssets(s.algodClient, n.account.address, h, 25).then((g) => (o.value.push(...g.filter((m) => !o.value.some((v) => v.id === m.id))), g.length));
+       throw new Error("Network or account not available");
+     }
++    async function w() {
++      await p(0);
++      const h = n.defaultValue, f = (g) => g.id === h;
++      if (h) {
++        if (r.chain === "voi" && !o.value.some(f))
++          try {
++            const g = (await r.services.getAddressAssets(s.algodClient, n.account.address, 0, 1e9)).find(f);
++            g && o.value.unshift(g);
++          } catch (g) {
++            console.error(g);
++          }
++        o.value.some(f) && (i.value = h);
++      }
++    }
+     async function d(h) {
+       try {
+         await p(u) < 25 ? h.complete() : (h.loaded(), u++);
+@@ -8048,7 +8068,7 @@ const b0 = /* @__PURE__ */ Gl(h0, [["render", v0], ["__scopeId", "data-v-d3e3763
+     return e({
+       selectedAsset: c
+     }), Ie(async () => {
+-      l.value = !0, await p(0), l.value = !1;
++      l.value = !0, await w(), l.value = !1;
+     }), (h, f) => l.value ? (C(), W(y(Oo), {
+       key: 1,
+       class: "ap-w-[333px] ap-h-[333px] ap-p-2"
+@@ -15192,8 +15212,12 @@ async function pw(t, e, n, r = 0, s = 25) {
+   const a = await le.get(o, { params: { owner: e } });
+   if (!a.data) throw new Error(`Failed to fetch assets metadata for address ${e}`);
+   return a.data.tokens.slice(r * s, (r + 1) * s).map((c) => {
+-    const u = JSON.parse(c.metadata);
+-    return {
++    let u;
++    try {
++      u = JSON.parse(c.metadata);
++    } catch {
++    }
++    return (!u || typeof u != "object") && (u = {}), {
+       id: `${c.contractId}/${c.tokenId}`,
+       name: u.name,
+       description: u.description,
+@@ -16990,7 +17014,7 @@ function Ii(t, e) {
        n.push(e.asset.id), n.push(e.asset.name);
      else if (t.chain === "voi") {
        const [r, s] = e.asset.id.split("/");
