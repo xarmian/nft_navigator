@@ -7,12 +7,10 @@ import * as confirmation from './listingConfirm.ts';
 
 const {
 	confirmsListing,
-	tokenAfterArcpayPoll,
 	findConfirmedListing,
 	classifyListing,
 	reloadThenReport,
-	tokenForConfirmedListing,
-	isArcpayListingLive
+	tokenForConfirmedListing
 } = confirmation;
 
 const submitted = {
@@ -272,33 +270,4 @@ test('resolves with a warning when reporting the confirmed token throws', async 
 	assert.equal(reload.mock.callCount(), 1);
 	assert.equal(report.mock.callCount(), 1);
 	assert.equal(warn.mock.callCount(), 1);
-});
-
-const arcpay = { asset_id: '15/7', id: 'listing-1', status: 'active' };
-
-test('Arcpay confirms the exact active listing ID for this token', () => {
-	assert.equal(isArcpayListingLive(arcpay, 'listing-1', token), true);
-});
-
-test('Arcpay rejects another ID, an inactive listing, or a different token', () => {
-	assert.equal(isArcpayListingLive(arcpay, 'listing-2', token), false);
-	for (const change of [
-		{ status: 'pending' },
-		{ status: 'inactive' },
-		{ asset_id: '15/8' },
-		{ asset_id: '16/7' }
-	]) {
-		assert.equal(isArcpayListingLive({ ...arcpay, ...change }, 'listing-1', token), false);
-	}
-});
-
-test('after an Arcpay poll a new owner wins, otherwise the latest approved read', () => {
-	const before = { owner: 'seller', approved: 'zero' };
-	const seen = { owner: 'seller', approved: 'market' };
-	const sold = { owner: 'buyer', approved: 'zero' };
-	assert.equal(tokenAfterArcpayPoll('seller', seen, sold), sold);
-	assert.equal(tokenAfterArcpayPoll('seller', seen, before), seen);
-	assert.equal(tokenAfterArcpayPoll('seller', undefined, before), before);
-	assert.equal(tokenAfterArcpayPoll('seller', seen, undefined), seen);
-	assert.equal(tokenAfterArcpayPoll('seller', undefined, undefined), undefined);
 });

@@ -11,6 +11,7 @@
 
 <script lang="ts">
 	import type { Currency, Listing, Token } from '$lib/data/types';
+    import { arcpayRefusal } from '$lib/utils/arcpayLookup';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
     import { exactTokenId } from '$lib/utils/tokenId';
     import { classifyListing, confirmsListing, findConfirmedListing, reloadThenReport, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
@@ -38,6 +39,8 @@
     export let token: Token;
     export let fromAddr: string;
     export let listing: Listing | null = null;
+    /** Arcpay could not be checked, or not yet, so an older listing there may still be open. */
+    export let mayHaveArcpayListing = false;
 
     export let onClose: () => void = () => {};
     export let onAfterSend: (t: Token) => void = () => {};
@@ -137,6 +140,12 @@
     }
 
     async function listToken() {
+        const refusal = arcpayRefusal(listing);
+        if (refusal) {
+            sendingError = refusal;
+            sendingView = SendingView.Error;
+            return;
+        }
         const signer = signerOf($selectedWallet);
         if (!signer) {
             sendingError = 'Connect a wallet that can sign transactions.';
@@ -409,7 +418,13 @@
 					? 1
 					: 0}
 	/>
-	{#if sendingView === "presend"}
+	{#if (sendingView === "presend" || sendingView === "confirm") && arcpayRefusal(listing)}
+		<TxPiece {token} large />
+		<p role="alert" class="mb-5 mt-5 border-t border-ink pt-4">{arcpayRefusal(listing)}</p>
+		<div class={FOOT}>
+			<button type="button" on:click={close} class={PRIMARY}>Close</button>
+		</div>
+	{:else if sendingView === "presend"}
 		<TxPiece {token} collection={listing?.collection?.name ?? ''} large>
 			{#if listing}
 				{#await getCurrency(Number(listing.currency)) then currency}
@@ -460,6 +475,9 @@
 		{/if}
 		{#if inFlight || stoppedWaiting}
 			<WalletWarning busy={inFlight} onstop={() => { stoppedWaiting = true; sharedTxGate.abandon(); }} />
+		{/if}
+		{#if mayHaveArcpayListing && !cancelling}
+			<p class="mt-4">This piece may still have an older Arcpay listing. Listing it here replaces the permission that listing needs, so it can no longer sell there.</p>
 		{/if}
 		<div class="h-5 shrink-0"></div>
 		<div class={FOOT}>
