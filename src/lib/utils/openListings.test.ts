@@ -251,7 +251,7 @@ test('a failed last delete returns a retry message', async () => {
 });
 
 const notPrepared =
-	'The price change could not be prepared, so nothing was sent to your wallet. Please try again.';
+	'The listing could not be prepared, so nothing was sent to your wallet. Please try again.';
 
 test('two network errors return an error and never clear the listings', async () => {
 	let deletes = 0;

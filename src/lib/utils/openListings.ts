@@ -137,7 +137,7 @@ export async function planListing({
 		return {
 			kind: 'error',
 			error:
-				'The price change could not be prepared, so nothing was sent to your wallet. Please try again.'
+				'The listing could not be prepared, so nothing was sent to your wallet. Please try again.'
 		};
 	}
 	const group = await buildDeleteGroup(ids, 16, buildDeletes);
