@@ -1,10 +1,11 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getMessages, postMessage, getMessage, saveAction, getAction, storeMessageImage } from '$lib/supabase-server';
+import { getMessages, postMessage, getMessage, saveAction, getAction, storeMessageImage, deleteFile } from '$lib/supabase-server';
 import { verifyToken } from 'avm-wallet-svelte';
 import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
 import { parseCollectionId } from '$lib/utils/loungeIds';
+import { savePost } from '$lib/utils/loungeWrites';
 import { error } from '@sveltejs/kit';
 import { v4 as uuidv4 } from 'uuid';
 import type { IPoll } from '$lib/data/types';
@@ -89,17 +90,17 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
         images: imageIds,
     };
 
-    // Post message to supabase
-    const messageId = await postMessage(message);
-    if (messageId === null) {
-        throw error(500, 'Your post was not saved. Try again in a moment.');
+    // Post message and its pictures to supabase
+    const result = await savePost(imageIds, {
+        store: (key, idx) => storeMessageImage(key, idx, 'messages-images', files[idx], 480, 480),
+        remove: (key) => deleteFile('messages-images', key),
+        insert: () => postMessage(message),
+    });
+    if (result === 'pictures not stored') {
+        throw error(500, 'A picture could not be saved, so nothing was posted. Try again, or remove the picture.');
     }
-
-    if (files.length > 0) {
-        for (const [idx, file] of files.entries()) {
-            // Store file in supabase
-            await storeMessageImage(imageIds[idx], String(messageId), idx, 'messages-images', file, 480, 480);
-        }
+    if (result === 'post not saved') {
+        throw error(500, 'Your post was not saved. Try again in a moment.');
     }
 
     const actionType = (message.private ? 'post_private' : 'post_public');

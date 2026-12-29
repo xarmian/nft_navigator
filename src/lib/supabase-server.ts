@@ -307,16 +307,14 @@ export const postPollVote = async (p_message_id: number, p_wallet_id: string, p_
     return true;
 }
 
-export async function storeMessageImage(key: string, messageId: string, idx: number, bucket: string, file: File, maxWidth: number, maxHeight: number): Promise<void> {
+export async function storeMessageImage(key: string, idx: number, bucket: string, file: File, maxWidth: number, maxHeight: number): Promise<void> {
     // Convert the File object to a Buffer
     const buffer = await file.arrayBuffer();
 
     const metadata = {
-        messageId: messageId,
         index: String(idx),
         contentType: file.type,
         originalFileName: file.name,
-        originalFileUrl: file instanceof File ? URL.createObjectURL(file) : '',  // Generates a URL for local preview
     };
 
     // Resize the image
@@ -333,7 +331,7 @@ export async function storeMessageImage(key: string, messageId: string, idx: num
     // Upload the resized image
     const { error } = await supabasePrivateClient.storage.from(bucket).upload(key, resizedFile, { contentType: file.type, metadata: metadata } as FileOptions);
     if (error) {
-        console.error('Error uploading file:', error);
+        throw error;
     }
 }
 

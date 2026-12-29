@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { insertMessage, insertComment, sendReaction } from './loungeWrites.ts';
+import { insertMessage, insertComment, savePost, sendReaction } from './loungeWrites.ts';
 
 const message = { collectionId: 42, walletId: 'wallet', message: 'Hello', private: false, images: [] };
 const comment = { parent_message_id: 17, walletId: 'wallet', comment: 'Hi' };
@@ -52,4 +52,22 @@ test('a post requires a returned ID and keeps a zero ID', async () => {
 		assert.equal(await insertMessage(writeClient(data), message), null);
 	}
 	assert.equal(await insertMessage(writeClient([{ id: 0 }]), message), 0);
+});
+
+test('a picture that fails to store stops the post and removes its pictures', async (t) => {
+	t.mock.method(console, 'error', () => {});
+	const removed: string[] = [];
+	let inserted = 0;
+	const result = await savePost(['first', 'second'], {
+		store: async (key: string) => {
+			if (key === 'second') throw new Error('Upload failed');
+		},
+		remove: async (key: string) => {
+			removed.push(key);
+		},
+		insert: async () => ++inserted
+	});
+	assert.equal(inserted, 0);
+	assert.deepEqual(removed, ['first', 'second']);
+	assert.equal(result, 'pictures not stored');
 });
