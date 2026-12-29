@@ -19,6 +19,33 @@ export async function insertMessage(client: LoungeClient, message: object): Prom
 	return data?.[0]?.id ?? null;
 }
 
+type PostSteps = {
+	store(key: string, index: number): Promise<void>;
+	remove(key: string): Promise<void>;
+	insert(): Promise<number | null>;
+};
+
+/** Stores the pictures of a post, and then the post, so that no post is shown without them. */
+export async function savePost(
+	pictures: string[],
+	{ store, remove, insert }: PostSteps
+): Promise<'saved' | 'pictures not stored' | 'post not saved'> {
+	const failed = (await Promise.allSettled(pictures.map(store))).filter(
+		(result) => result.status === 'rejected'
+	);
+	if (failed.length) {
+		for (const { reason } of failed) console.error('Error storing picture:', reason);
+		// An upload that reported an error may still have arrived, so every picture is removed.
+		const removals = await Promise.allSettled(pictures.map(remove));
+		for (const removal of removals) {
+			if (removal.status === 'rejected') console.error('Error removing picture:', removal.reason);
+		}
+		return 'pictures not stored';
+	}
+	// The pictures stay when this fails: the post may be saved even though its answer was lost.
+	return (await insert()) === null ? 'post not saved' : 'saved';
+}
+
 export async function insertComment(client: LoungeClient, comment: object): Promise<boolean> {
 	const { error } = await client.from('comments').insert(comment);
 	if (error) {

@@ -1,10 +1,11 @@
 import type { PageServerLoad } from './$types';
-import { getMessages, postMessage, postComment, getMessage, saveAction, postReaction, postPollVote, storeMessageImage, getAction } from '$lib/supabase-server';
+import { getMessages, postMessage, postComment, getMessage, saveAction, postReaction, postPollVote, storeMessageImage, deleteFile, getAction } from '$lib/supabase-server';
 import { verifyToken } from 'avm-wallet-svelte';
 import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
 import { readLoungeMessages } from '$lib/utils/loungeFeed';
 import { messageHasComment, parseCollectionId, parseCommentId } from '$lib/utils/loungeIds';
+import { savePost } from '$lib/utils/loungeWrites';
 import { error, redirect } from '@sveltejs/kit';
 import type { IPoll } from '$lib/data/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -82,17 +83,17 @@ export const actions = {
       images: imageIds,
     };
 
-    // post message to supabase
-    const messageId = await postMessage(message);
-    if (messageId === null) {
-      error(500, { message: 'Your post was not saved. Try again in a moment.' });
+    // post message and its pictures to supabase
+    const result = await savePost(imageIds, {
+      store: (key, idx) => storeMessageImage(key, idx, 'messages-images', files[idx], 480, 480),
+      remove: (key) => deleteFile('messages-images', key),
+      insert: () => postMessage(message),
+    });
+    if (result === 'pictures not stored') {
+      error(500, { message: 'A picture could not be saved, so nothing was posted. Try again, or remove the picture.' });
     }
-
-    if (files.length > 0) {
-      for (const [idx, file] of files.entries()) {
-        // store file in supabase
-        await storeMessageImage(imageIds[idx], String(messageId), idx, 'messages-images', file, 480, 480);
-      }
+    if (result === 'post not saved') {
+      error(500, { message: 'Your post was not saved. Try again in a moment.' });
     }
 
     const actionType = (message.private ? 'post_private' : 'post_public')
