@@ -34,7 +34,7 @@
     import type { Token, Collection, Listing, Currency, Auction, Sale } from '$lib/data/types';
     import { reformatTokenName } from '$lib/utils/indexer';
     import { hasArcpayResult, pollUntil, sharedTxGate, isArcpayBid, runArcpayBuy, sameTokenKey, arcpayTokenNotice, walletBusyNotice, stoppedWaitingNotice, listingMismatchNotice, nautilusPurchase, tokenAfterSend } from '$lib/utils/txFlow';
-    import { isArcpayListingLive, tokenAfterArcpayPoll } from '$lib/utils/listingConfirm';
+    import { arcpayMatters, type ArcpayAnswer } from '$lib/utils/arcpayLookup';
     import { zeroAddress } from '$lib/data/constants';
     import { selectedWallet } from '$lib/wallet';
     import { requestWalletPicker } from '../../../stores/walletPicker';
@@ -48,7 +48,7 @@
     import ListTokenModal from './ListTokenModal.svelte';
     import NautilusLogo from '$lib/assets/nautilus.svg';
     import ArcpayLogo from '$lib/assets/arcpay.png';
-    import { buyToken as buyTokenArcpay, getListings as getListingsArcpay, invalidateListingsCache, listToken as listTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
+    import { buyToken as buyTokenArcpay, getTokenListing, cancelListing as cancelListingArcpay } from '$lib/arcpay';
     import type { Listing as AListing } from '$lib/arcpay';
     import { browser } from '$app/environment';
     import NautilusButton from '$lib/component/ui/NautilusButton.svelte';
@@ -86,6 +86,7 @@
     let menuRef: HTMLElement | null = null;
 	let windowDefined = false;
     let waitingForConfirmationModal = false;
+    let arcpayCheck: ArcpayAnswer['state'] | 'not needed' | 'checking' = 'not needed';
     let arcpayNotice: string | null = null;
     let arcpayRun = 0;
     const arcpayGate = sharedTxGate;
@@ -157,36 +158,41 @@
         if (lookupToken?.marketData) {
             listing = lookupToken.marketData;
         } else {
-            const arcpayListing = lookupToken.approved !== zeroAddress ? await getTokenListing(lookupToken) : null;
-            if (token !== lookupToken) return;
-
-            if (arcpayListing) {
-                const processedListing = await processArcpayListing(arcpayListing);
+            if (arcpayMatters(lookupToken.approved)) {
+                arcpayCheck = 'checking';
+                const answer = await getTokenListing(lookupToken).catch(() => ({ state: 'unchecked' as const }));
                 if (token !== lookupToken) return;
-                if (processedListing) {
-                    listing = processedListing.listing;
-                    currency = processedListing.currency;
-                    return;
+                if (answer.state === 'listing') {
+                    const processedListing = await processArcpayListing(answer.listing).catch(() => null);
+                    if (token !== lookupToken) return;
+                    if (processedListing) {
+                        arcpayCheck = 'listing';
+                        listing = processedListing.listing;
+                        currency = processedListing.currency;
+                        return;
+                    }
+                    arcpayCheck = 'unchecked';
+                } else {
+                    arcpayCheck = answer.state;
                 }
             }
-            else {
-                const marketUrl = `${indexerBaseURL}/mp/listings?collectionId=${lookupToken.contractId}&tokenId=${lookupToken.tokenId}&active=true`;
-                try {
-                    const marketData = await fetch(marketUrl).then((response) => response.json());
-                    if (token !== lookupToken) return;
-                    if (marketData.listings.length > 0) {
-                        const marketToken = marketData.listings[0];
-                        if (marketToken && !marketToken.sale) {
-                            // check if token owner == marketToken.seller and mpContract id still approved to sell token
-                            if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId)).toString()) {
-                                listing = marketToken;
-                            }
+
+            const marketUrl = `${indexerBaseURL}/mp/listings?collectionId=${lookupToken.contractId}&tokenId=${lookupToken.tokenId}&active=true`;
+            try {
+                const marketData = await fetch(marketUrl).then((response) => response.json());
+                if (token !== lookupToken) return;
+                if (marketData.listings.length > 0) {
+                    const marketToken = marketData.listings[0];
+                    if (marketToken && !marketToken.sale) {
+                        // check if token owner == marketToken.seller and mpContract id still approved to sell token
+                        if (lookupToken.owner === marketToken.seller && lookupToken.approved === algosdk.getApplicationAddress(Number(marketToken.mpContractId)).toString()) {
+                            listing = marketToken;
                         }
                     }
                 }
-                catch (e) {
-                    console.error(e);
-                }
+            }
+            catch (e) {
+                console.error(e);
             }
         }
 
@@ -202,6 +208,7 @@
         if (token) {
             listing = token?.marketData??null;
             currency = null;
+            arcpayCheck = 'not needed';
             if (token.approved != zeroAddress) {
                 getMarketData();
             }
@@ -351,103 +358,6 @@
 
     function listToken() {
         showListTokenModal = true;
-    }
-
-    async function listArcpay() {
-        if (!browser) return;
-        // A second listing would leave the first one open and take another payment.
-        if (saleAction(openOf(listing)) !== 'list') return;
-        const ticket = arcpayGate.tryStart();
-        if (ticket === null) { arcpayNotice = walletBusyNotice; return; }
-        const myRun = ++arcpayRun;
-        arcpayNotice = null;
-        waitingForConfirmationModal = false;
-
-        const submittedToken = token;
-        try {
-            const { contractId, tokenId, approved: initialApproved } = submittedToken;
-            // The page can be behind, so read the piece and its listing again before anything is paid.
-            const isStale = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || token !== submittedToken;
-            const [current] = await getTokens({ contractId, tokenId, invalidate: true });
-            if (isStale()) return;
-            if (!current) {
-                arcpayNotice = 'The piece could not be checked for an open listing. Try again in a moment.';
-                return;
-            }
-            if (current.approved !== initialApproved || current.owner !== submittedToken.owner) {
-                invalidateListingsCache();
-                token = current;
-                arcpayNotice = 'This piece has changed since the page loaded. The page now shows it as it is.';
-                return;
-            }
-            if (initialApproved !== zeroAddress) {
-                invalidateListingsCache();
-                const arcpayListing = await getTokenListing(submittedToken);
-                if (isStale()) return;
-                await getMarketData();
-                if (isStale()) return;
-                if (arcpayListing || openOf(listing)) {
-                    arcpayNotice = 'This piece is already listed. Cancel that listing before you make a new one.';
-                    return;
-                }
-            }
-            const listingId = await listTokenArcpay(submittedToken);
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-            if (!hasArcpayResult(listingId)) {
-                arcpayNotice = arcpayTokenNotice(token, submittedToken, 'No transaction was submitted.', reformatTokenName);
-                return;
-            }
-            waitingForConfirmationModal = true;
-            const shouldStop = () => myRun !== arcpayRun || !arcpayGate.isCurrent(ticket);
-            let approvedToken: Token | undefined;
-            const result = await pollUntil({
-                attempts: 12,
-                delayMs: 2000,
-                shouldStop,
-                read: async () => {
-                    const [[current], listings] = await Promise.all([
-                        getTokens({ contractId, tokenId, invalidate: true }),
-                        getListingsArcpay(submittedToken, true),
-                    ]);
-                    if (shouldStop()) return;
-                    if (current && current.approved !== zeroAddress && current.approved !== initialApproved) {
-                        approvedToken = current;
-                    }
-                    const live = listings.find(item => isArcpayListingLive(item, listingId, submittedToken));
-                    return { current, live };
-                },
-                isDone: (state) => !!state?.live,
-            });
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket) || result.stopped) return;
-            const refreshedToken = tokenAfterArcpayPoll(submittedToken.owner, approvedToken, result.value?.current);
-            if (refreshedToken && sameTokenKey(token, refreshedToken)) token = refreshedToken;
-            if (result.done && result.value) {
-                try {
-                    const arcpayListing = result.value.live;
-                    if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-                    if (arcpayListing && sameTokenKey(token, submittedToken)) {
-                        const processedListing = await processArcpayListing(arcpayListing);
-                        if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-                        if (processedListing && sameTokenKey(token, submittedToken)) {
-                            listing = processedListing.listing;
-                            currency = processedListing.currency;
-                        }
-                    }
-                } catch(err) {
-                    console.error('arcpay listing refresh failed', err);
-                }
-            } else {
-                invalidateListingsCache();
-                if (!approvedToken) arcpayNotice = arcpayTokenNotice(token, submittedToken, 'The change has not been confirmed yet. It may still complete.', reformatTokenName);
-            }
-        } catch(err: any) {
-            if (myRun !== arcpayRun || !arcpayGate.isCurrent(ticket)) return;
-            const message = typeof err?.message === 'string' ? err.message : 'The wallet service returned an error.';
-            arcpayNotice = arcpayTokenNotice(token, submittedToken, message, reformatTokenName);
-        } finally {
-            arcpayGate.end(ticket);
-            if (myRun === arcpayRun) waitingForConfirmationModal = false;
-        }
     }
 
     async function buyArcpay(evt: Event) {
@@ -682,6 +592,11 @@
 						<p class="text-xl">
 							{token.approved === zeroAddress ? 'Not for sale' : 'No open listing found'}
 						</p>
+						{#if arcpayCheck === 'unchecked'}
+							<p class="mt-1 text-sm text-ink-2">
+								Arcpay could not be checked, so an older listing there may not show here.
+							</p>
+						{/if}
 						{#if !mine && !helper}
 							<a href="/collection/{token.contractId}/forsale" class="action"
 								>See what is for sale in this collection</a
@@ -711,16 +626,12 @@
 						{/if}
 						{#if action === 'cancel'}
 							<p class="mt-3">
-								To change it, cancel this listing first, then list the piece again. A new Arcpay
-								listing takes another 500.7 VOI.
+								To change it, cancel this listing first. Then you can list the piece on Nautilus.
 							</p>
 						{:else}
 							<SaleButton {action} onlist={listToken} oncancel={cancelListing} class="mt-4 w-full {isModal ? '' : 'max-lg:hidden'}" />
 						{/if}
 						<div class="mt-3 grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
-							{#if !open}
-								<button type="button" class={SECONDARY} on:click={listArcpay}>List on Arcpay</button>
-							{/if}
 							<button type="button" class={SECONDARY} on:click={sendToken}>Send</button>
 							{#if mine}
 								<button type="button" class={SECONDARY} on:click={approveToken}
@@ -731,12 +642,6 @@
 								<button type="button" class={REMOVING} on:click={cancelListing}>Cancel listing</button>
 							{/if}
 						</div>
-						{#if !open}
-							<p class="mt-3 text-sm text-ink-2">
-								Listing on Arcpay asks for two signatures. The second puts 500.7 VOI into the
-								listing's contract.
-							</p>
-						{/if}
 						{#if mine}
 							<p class="mt-3 text-sm text-ink-2">
 								Permission lets another address move this piece out of your wallet. A marketplace
@@ -789,7 +694,7 @@
 	<BuyTokenModal bind:showModal={showBuyTokenModal} token={purchase.token} listing={purchase.listing} onAfterSend={onAfterSend} onClose={closePurchase} fromAddr={$selectedWallet?.address??''} />
 {/if}
 {#if showListTokenModal}
-	<ListTokenModal bind:showModal={showListTokenModal} bind:token={token} listing={listing} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
+	<ListTokenModal bind:showModal={showListTokenModal} bind:token={token} listing={listing} mayHaveArcpayListing={!openOf(listing) && (arcpayCheck === 'unchecked' || arcpayCheck === 'checking')} onAfterSend={onAfterSend} fromAddr={$selectedWallet?.address??''} />
 {/if}
 {#if waitingForConfirmationModal}
 	<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

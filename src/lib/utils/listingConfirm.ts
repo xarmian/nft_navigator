@@ -1,4 +1,3 @@
-import type { Listing as ArcpayListing } from '../arcpay';
 import type { Token } from '../data/types';
 import type { classifyTarget } from './txFlow';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
@@ -109,28 +108,4 @@ export async function reloadThenReport<T>(
 	} catch (error) {
 		console.warn(error);
 	}
-}
-
-/**
- * The token to show after an Arcpay poll. The last read can lag behind an earlier one that
- * already showed the approval, but a read with a new owner is always newer.
- */
-export function tokenAfterArcpayPoll<T extends Pick<Token, 'owner'>>(
-	submittedOwner: string,
-	approved: T | undefined,
-	last: T | undefined
-): T | undefined {
-	return last && last.owner !== submittedOwner ? last : (approved ?? last);
-}
-
-export function isArcpayListingLive(
-	listing: Pick<ArcpayListing, 'asset_id' | 'id' | 'status'>,
-	id: string,
-	token: Pick<Token, 'contractId' | 'tokenId'>
-) {
-	return (
-		listing.id === id &&
-		listing.asset_id === `${token.contractId}/${token.tokenId}` &&
-		listing.status === 'active'
-	);
 }
