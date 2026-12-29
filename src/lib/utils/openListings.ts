@@ -67,18 +67,36 @@ type Build = (ids: bigint[]) => Promise<BuildResult>;
 type Group = { txns: string[]; deletedIds: bigint[] };
 type ListingPlan = ({ kind: 'list' | 'clear' } & Group) | { kind: 'error'; error: string };
 
-async function tryBuild(build: Build, ids: bigint[]) {
+// How algosdk and the node say that a group is over a limit of its size, budget or references.
+const TOO_LARGE = [
+	/transactions grouped together but max group size is \d/,
+	/dynamic cost budget exceeded/,
+	/(read|write) budget (\(\d+\) )?exceeded/,
+	/cannot add extra box refs to satisfy write budget/,
+	/unavailable (App|Asset|Account|Holding|Local State) [A-Z\d]/,
+	/invalid Box reference 0x/,
+	/tx references exceed MaxAppTotalTxnReferences/,
+	/tx\.\w+ too long, max number of/
+];
+
+type BuildFailure = { error: string; tooLarge: boolean };
+
+async function tryBuild(build: Build, ids: bigint[]): Promise<string[] | BuildFailure> {
+	let tooLarge = false;
 	try {
 		const result = await build(ids);
 		if (!result.success) throw result.error;
-		if (Array.isArray(result.txns) && result.txns.length >= 1 && result.txns.length <= 16) {
-			return result.txns;
+		if (Array.isArray(result.txns)) {
+			if (result.txns.length >= 1 && result.txns.length <= 16) return result.txns;
+			tooLarge = result.txns.length > 16;
 		}
 	} catch (error) {
 		const message = error instanceof Error ? error.message : error;
-		if (typeof message === 'string' && message.trim()) return message;
+		if (typeof message === 'string' && message.trim()) {
+			return { error: message, tooLarge: TOO_LARGE.some((text) => text.test(message)) };
+		}
 	}
-	return 'Could not prepare the transaction.';
+	return { error: 'Could not prepare the transaction.', tooLarge };
 }
 
 async function buildDeleteGroup(
@@ -107,14 +125,22 @@ export async function planListing({
 }): Promise<ListingPlan> {
 	const combined = await tryBuild(buildListing, ids);
 	if (Array.isArray(combined)) return { kind: 'list', txns: combined, deletedIds: ids };
-	if (!ids.length) return { kind: 'error', error: combined };
+	if (!ids.length) return { kind: 'error', error: combined.error };
 
 	// Simulate the listing alone only to distinguish a listing error from a group that won't fit.
 	const listing = await tryBuild(buildListing, []);
-	if (typeof listing === 'string') return { kind: 'error', error: listing };
+	if (!Array.isArray(listing)) return { kind: 'error', error: listing.error };
 	// A node error can fail one build, so try again before clearing listings that would have fit.
 	const retried = await tryBuild(buildListing, ids);
 	if (Array.isArray(retried)) return { kind: 'list', txns: retried, deletedIds: ids };
+	// Clearing takes the piece off sale, so only a group that can never fit may lead to it.
+	if (!retried.tooLarge) {
+		return {
+			kind: 'error',
+			error:
+				'The listing could not be prepared, so nothing was sent to your wallet. Please try again.'
+		};
+	}
 	const group = await buildDeleteGroup(ids, 16, buildDeletes);
 	if (group) return { kind: 'clear', ...group };
 	return { kind: 'error', error: 'Older listings could not be removed. Please try again later.' };
