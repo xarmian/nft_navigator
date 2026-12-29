@@ -234,11 +234,11 @@ test('a combined group that fails once is built again before any listing is clea
 	assert.deepEqual(plan, { kind: 'list', txns: success(7).txns, deletedIds: selected });
 });
 
-test('an empty group is unusable and a failed last delete returns a retry message', async () => {
+test('a failed last delete returns a retry message', async () => {
 	const calls: number[] = [];
 	const plan = await planListing({
 		ids: ids.slice(0, 3),
-		buildListing: async (batch) => success(batch.length ? 0 : 1),
+		buildListing: async (batch) => success(batch.length ? 17 : 1),
 		buildDeletes: async (batch) => {
 			calls.push(batch.length);
 			if (batch.length > 1) throw new Error('failed');
@@ -248,6 +248,78 @@ test('an empty group is unusable and a failed last delete returns a retry messag
 	assert.deepEqual(calls, [3, 1]);
 	assert.equal(plan.kind, 'error');
 	assert.match(plan.error, /older listings could not be removed.*try again later/i);
+});
+
+const notPrepared =
+	'The price change could not be prepared, so nothing was sent to your wallet. Please try again.';
+
+test('two network errors return an error and never clear the listings', async () => {
+	let deletes = 0;
+	const plan = await planListing({
+		ids: [5n],
+		buildListing: async (batch) => {
+			if (batch.length) throw new TypeError('Failed to fetch');
+			return success(2);
+		},
+		buildDeletes: async (batch) => {
+			deletes++;
+			return success(batch.length, 'delete');
+		}
+	});
+	assert.deepEqual(plan, { kind: 'error', error: notPrepared });
+	assert.equal(deletes, 0);
+});
+
+test('only an error that says the group does not fit clears listings', async () => {
+	const address = 'A'.repeat(58);
+	const status = 'Network request error. Received status ';
+	const cases: [string, 'clear' | 'error'][] = [
+		['17 transactions grouped together but max group size is 16', 'clear'],
+		[
+			'logic eval error: pc=123 dynamic cost budget exceeded, executing b: local program cost was 700',
+			'clear'
+		],
+		['box read budget (2048) exceeded', 'clear'],
+		['logic eval error: write budget (1024) exceeded 2048. Details: app=5, pc=9', 'clear'],
+		['logic eval error: invalid Box reference 0x6162. Details: app=5, pc=9', 'clear'],
+		['logic eval error: unavailable App 5. Details: app=6, pc=9', 'clear'],
+		['logic eval error: unavailable Asset 5', 'clear'],
+		[`logic eval error: unavailable Account ${address}`, 'clear'],
+		[`logic eval error: unavailable Holding 5+${address}`, 'clear'],
+		[`logic eval error: unavailable Local State 5+${address}`, 'clear'],
+		['tx references exceed MaxAppTotalTxnReferences = 8', 'clear'],
+		['tx.Boxes too long, max number of box references is 8', 'clear'],
+		[status + '400 (Bad Request): box read budget (2048) exceeded', 'clear'],
+		[status + '400 (Bad Request)', 'error'],
+		[status + '503 (Service Unavailable)', 'error'],
+		[status + '429 (Too Many Requests)', 'error'],
+		[status + '429 (Too Many Requests): rate limit exceeded', 'error'],
+		['rate limit exceeded', 'error'],
+		['logic eval error: assert failed pc=9', 'error'],
+		['', 'error']
+	];
+	for (const [text, kind] of cases) {
+		for (const error of [text, new Error(text)]) {
+			for (const thrown of [false, true]) {
+				const plan = await planListing({
+					ids: [5n],
+					buildListing: async (batch) => {
+						if (!batch.length) return success(2);
+						if (thrown) throw error;
+						return { success: false, error };
+					},
+					buildDeletes: async () => success(1, 'delete')
+				});
+				assert.deepEqual(
+					plan,
+					kind === 'clear'
+						? { kind, txns: ['delete'], deletedIds: [5n] }
+						: { kind, error: notPrepared },
+					text
+				);
+			}
+		}
+	}
 });
 
 const buildApproval = async () => success(1, 'approval');
