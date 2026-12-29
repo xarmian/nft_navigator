@@ -71,7 +71,8 @@ type ListingPlan = ({ kind: 'list' | 'clear' } & Group) | { kind: 'error'; error
 const TOO_LARGE = [
 	/transactions grouped together but max group size is \d/,
 	/dynamic cost budget exceeded/,
-	/(box read|write) budget \(\d+\) exceeded/,
+	/(read|write) budget (\(\d+\) )?exceeded/,
+	/cannot add extra box refs to satisfy write budget/,
 	/unavailable (App|Asset|Account|Holding|Local State) [A-Z\d]/,
 	/invalid Box reference 0x/,
 	/tx references exceed MaxAppTotalTxnReferences/,
