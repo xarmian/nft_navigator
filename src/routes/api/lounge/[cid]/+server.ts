@@ -6,6 +6,7 @@ import { isWalletVerified } from '$lib/utils/walletAuth';
 import { getTokens } from '$lib/utils/indexer';
 import { parseCollectionId } from '$lib/utils/loungeIds';
 import { savePost } from '$lib/utils/loungeWrites';
+import { picturesError } from '$lib/market/lounge';
 import { error } from '@sveltejs/kit';
 import { v4 as uuidv4 } from 'uuid';
 import type { IPoll } from '$lib/data/types';
@@ -89,6 +90,11 @@ export const POST: RequestHandler = async ({ request, params, cookies, locals })
         poll: postPoll,
         images: imageIds,
     };
+
+    const refused = picturesError(message.private, files.length);
+    if (refused) {
+        throw error(400, refused);
+    }
 
     // Post message and its pictures to supabase
     const result = await savePost(imageIds, {
