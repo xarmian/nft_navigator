@@ -31,13 +31,18 @@ function sameInteger(value: number | string, expected: number | string) {
 	return parsed !== undefined && parsed === unsignedInteger(expected);
 }
 
-export function findConfirmedListing(listings: IndexedListing[], submitted: SubmittedListing) {
-	const firstRound = unsignedInteger(submitted.firstRound);
-	if (firstRound === undefined || !submitted.seller) return;
+function replacedIds(submitted: SubmittedListing) {
 	const replaced = new Set(submitted.replacedListingIds?.map(id =>
 		typeof id === 'bigint' ? id : unsignedInteger(id)
 	));
 	replaced.delete(undefined);
+	return replaced;
+}
+
+export function findConfirmedListing(listings: IndexedListing[], submitted: SubmittedListing) {
+	const firstRound = unsignedInteger(submitted.firstRound);
+	if (firstRound === undefined || !submitted.seller) return;
+	const replaced = replacedIds(submitted);
 
 	return listings.find((listing) => {
 		const round = unsignedInteger(listing.createRound);
@@ -55,6 +60,24 @@ export function findConfirmedListing(listings: IndexedListing[], submitted: Subm
 			sameInteger(listing.price, submitted.price)
 		);
 	});
+}
+
+/**
+ * Whether one read already shows everything the page needs. The page shows the first open listing
+ * it gets, so a replaced listing that is still open could show the old price.
+ */
+export function listingIndexed(
+	listings: IndexedListing[],
+	submitted: SubmittedListing,
+	approved: string | undefined,
+	expectedApproved: string
+) {
+	if (approved !== expectedApproved || !findConfirmedListing(listings, submitted)) return false;
+	const replaced = replacedIds(submitted);
+	return !listings.some(
+		(listing) =>
+			!listing.sale && !listing.delete && replaced.has(unsignedInteger(listing.mpListingId))
+	);
 }
 
 export function classifyListing(
