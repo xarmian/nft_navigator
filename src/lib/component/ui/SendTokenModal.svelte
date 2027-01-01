@@ -12,7 +12,7 @@
 
 <script lang="ts">
 	import type { Token } from '$lib/data/types';
-    import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, sharedTxGate } from '$lib/utils/txFlow';
+    import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, errorChoices, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { exactTokenId } from '$lib/utils/tokenId';
@@ -376,7 +376,7 @@
         const t = latest ?? token ?? tokens[0];
         if (sendingView === SendingView.Sent) {
             onAfterSend(t);
-        } else if (sendingView === SendingView.Partial || (sendingView === SendingView.Pending && unsent.length > 0)) {
+        } else if (sendingView === SendingView.Partial || (sendingView === SendingView.Pending && unsent.length > 0) || (sendingView === SendingView.Error && landedCount > 0)) {
             onAfterSend(t, unsent);
         }
     }
@@ -456,6 +456,8 @@
         } else if (stoppedWaiting) {
             toast.push(stopSummary({ landed: 0, total: tokens.length, promptOpen: true, doneWord }), { duration: 12000 });
         }
+        // Everything was submitted before the error, so the page must not offer those pieces again.
+        if (sendingView === SendingView.Error && landedCount > 0) refreshAfterPartial();
         reportToParent();
         showModal = false;
         const finishing = myRunActive && allSubmitted;
@@ -765,6 +767,7 @@
 		</div>
 	{:else if sendingView === "error"}
 		{@const group = tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length))}
+		{@const choices = errorChoices({ landed: landedCount, sentCount, total: tokens.length })}
 		<div role="alert">
 			<p class="text-xl">
 				{#if noRetry}
@@ -785,8 +788,11 @@
 		{@render pieces(noRetry ? tokens : group)}
 		{@render recipient()}
 		{@render transactions()}
+		{#if type == 'send' && choices.restStays}
+			<p class="mt-5">To send the rest to another address, close this. They stay selected.</p>
+		{/if}
 		<div class="mt-5 flex flex-wrap gap-x-6">
-			{#if type != 'revoke'}
+			{#if type != 'revoke' && choices.startOver}
 				<button type="button" on:click={handleReset()} disabled={inFlight} class="action disabled:text-ink-2">Start over</button>
 			{/if}
 			{#if type != 'revoke' && !noRetry && tokens.length > sentCount + MAX_GROUP_SIZE}

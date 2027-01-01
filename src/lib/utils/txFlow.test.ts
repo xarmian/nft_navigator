@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node's direct TypeScript runner requires the .ts extension.
-import { hasArcpayResult, isArcpayBid, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
+import { hasArcpayResult, isArcpayBid, runArcpayBuy, arcpayTokenNotice, nautilusPurchase, listingMismatchNotice, pollUntil, classifyChange, classifyOwner, classifyBuyerOwner, countPending, createRunGate, classifyTarget, summarizeTargets, sharedTxGate, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, nextBuyView, planStop, stopSummary, planClosePartial, errorChoices, toggleByKey, sameTokenKey, tokenAfterSend } from './txFlow.ts';
 
 test('planStop: no run active', () => assert.deepEqual(planStop({ runActive: false, submitted: false, walletOpen: false, landed: 0, sentCount: 0, total: 1 }), { stop: true, view: 'keep', warn: false }));
 test('planStop: submitted while wallet open', () => assert.deepEqual(planStop({ runActive: true, submitted: true, walletOpen: true, landed: 0, sentCount: 0, total: 1 }), { stop: false, view: 'keep', warn: false }));
@@ -33,6 +33,13 @@ test('planClosePartial closes only an unhandled remaining partial run', () => {
 	assert.equal(planClosePartial({ view: 'sending', landed: 16, sentCount: 16, total: 40, handled: false }), null);
 	assert.equal(planClosePartial({ view: 'error', landed: 16, sentCount: 16, total: 40, handled: true }), null);
 	assert.equal(planClosePartial({ view: 'error', landed: 40, sentCount: 40, total: 40, handled: false }), null);
+});
+
+test('errorChoices offers starting over only while nothing was submitted', () => {
+	assert.deepEqual(errorChoices({ landed: 0, sentCount: 0, total: 40 }), { startOver: true, restStays: false });
+	assert.deepEqual(errorChoices({ landed: 16, sentCount: 16, total: 40 }), { startOver: false, restStays: true });
+	assert.deepEqual(errorChoices({ landed: 40, sentCount: 40, total: 40 }), { startOver: false, restStays: false });
+	assert.deepEqual(errorChoices({ landed: 0, sentCount: 16, total: 40 }), { startOver: true, restStays: false });
 });
 
 const keyItem = (contractId: number | string, tokenId: number | string, label = 'item') => ({ contractId, tokenId, label });
