@@ -9,6 +9,7 @@ const {
 	confirmsListing,
 	findConfirmedListing,
 	classifyListing,
+	listingIndexed,
 	reloadThenReport,
 	tokenForConfirmedListing
 } = confirmation;
@@ -73,6 +74,15 @@ test('a same-price listing with the second replaced ID cannot confirm the new li
 	const old = { ...listing, mpListingId: '9007199254740993' };
 	const replacing = { ...submitted, replacedListingIds: ['5', 9007199254740993n] };
 	assert.equal(findConfirmedListing([old], replacing), undefined);
+});
+
+test('a listing is indexed once its approval is current and the replaced listing is gone', () => {
+	const old = { ...listing, mpListingId: '5', price: 1, createRound: 100 };
+	const fresh = { ...listing, mpListingId: 6 };
+	const replacing = { ...submitted, replacedListingIds: [5n] };
+	assert.equal(listingIndexed([fresh], replacing, 'market', 'market'), true);
+	assert.equal(listingIndexed([fresh], replacing, 'initial', 'market'), false);
+	assert.equal(listingIndexed([old, fresh], replacing, 'market', 'market'), false);
 });
 
 test('a run after an abandoned request needs the exact listing to confirm', () => {

@@ -14,7 +14,7 @@
     import { arcpayRefusal } from '$lib/utils/arcpayLookup';
     import { toAtomicPrice } from '$lib/utils/atomicPrice';
     import { exactTokenId } from '$lib/utils/tokenId';
-    import { classifyListing, confirmsListing, findConfirmedListing, reloadThenReport, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
+    import { classifyListing, confirmsListing, findConfirmedListing, listingIndexed, reloadThenReport, tokenForConfirmedListing } from '$lib/utils/listingConfirm';
     import { planListing } from '$lib/utils/openListings';
     import { buildMarketplaceDeletes, decodeTransactions, openListingIds, prepareMarketplaceCancel } from '$lib/utils/marketplaceTxns';
     import { getListings } from '$lib/utils/mimir';
@@ -308,7 +308,8 @@
                         if (!doDelete) approvals.push(classifyTarget(initialApproved, current.approved, expectedApproved));
                     }
                     const matched = !!submittedListing && !!findConfirmedListing(listings, submittedListing);
-                    return { current, matched };
+                    const indexed = !!submittedListing && listingIndexed(listings, submittedListing, current?.approved, expectedApproved);
+                    return { current, matched, indexed };
                 },
                 isDone: (state) => !!state && (doDelete
                     ? !!state.current && state.current.approved !== initialApproved
@@ -339,8 +340,8 @@
             if (!destroyed && latestToken) token = latestToken;
             sendingView = SendingView.Updating;
 
-            // wait 5 seconds for indexer to update
-            await new Promise(r => setTimeout(r, 5000));
+            // Give the index 5 seconds to catch up, unless the last read already shows the whole change.
+            if (!result.value?.indexed) await new Promise(r => setTimeout(r, 5000));
             if (myRun !== run || !gate.isCurrent(ticket)) return;
 
             if (doDelete) {
