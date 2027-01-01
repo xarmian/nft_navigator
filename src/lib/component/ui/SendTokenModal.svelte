@@ -12,7 +12,7 @@
 
 <script lang="ts">
 	import type { Token } from '$lib/data/types';
-    import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, sharedTxGate } from '$lib/utils/txFlow';
+    import { pollUntil, summarizeTargets, planSendRange, runGroups, createRunSwitch, skipGroup, splitSkipped, finalSendView, planStop, stopSummary, planClosePartial, errorChoices, sharedTxGate } from '$lib/utils/txFlow';
     import Modal from './Modal.svelte';
     import { reformatTokenName, getTokens } from "$lib/utils/indexer";
     import { exactTokenId } from '$lib/utils/tokenId';
@@ -765,6 +765,7 @@
 		</div>
 	{:else if sendingView === "error"}
 		{@const group = tokens.slice(sentCount, Math.min(sentCount + MAX_GROUP_SIZE, tokens.length))}
+		{@const choices = errorChoices({ landed: landedCount, sentCount, total: tokens.length })}
 		<div role="alert">
 			<p class="text-xl">
 				{#if noRetry}
@@ -785,8 +786,11 @@
 		{@render pieces(noRetry ? tokens : group)}
 		{@render recipient()}
 		{@render transactions()}
+		{#if type == 'send' && choices.restStays}
+			<p class="mt-5">To send the rest to another address, close this. They stay selected.</p>
+		{/if}
 		<div class="mt-5 flex flex-wrap gap-x-6">
-			{#if type != 'revoke'}
+			{#if type != 'revoke' && choices.startOver}
 				<button type="button" on:click={handleReset()} disabled={inFlight} class="action disabled:text-ink-2">Start over</button>
 			{/if}
 			{#if type != 'revoke' && !noRetry && tokens.length > sentCount + MAX_GROUP_SIZE}

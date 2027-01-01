@@ -208,6 +208,10 @@ export function planClosePartial(s: { view: string; landed: number; sentCount: n
 	return s.view === 'error' && s.landed > 0 && s.sentCount < s.total && !s.handled ? { start: s.sentCount, end: s.total } : null;
 }
 
+export function errorChoices(s: { landed: number; sentCount: number; total: number }): { startOver: boolean; restStays: boolean } {
+	return { startOver: s.landed === 0, restStays: planClosePartial({ ...s, view: 'error', handled: false }) !== null };
+}
+
 export function sameTokenKey(a: { contractId: number | string; tokenId: number | string }, b: { contractId: number | string; tokenId: number | string }): boolean {
 	return String(a.contractId) === String(b.contractId) && String(a.tokenId) === String(b.tokenId);
 }
