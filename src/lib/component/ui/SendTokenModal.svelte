@@ -376,7 +376,7 @@
         const t = latest ?? token ?? tokens[0];
         if (sendingView === SendingView.Sent) {
             onAfterSend(t);
-        } else if (sendingView === SendingView.Partial || (sendingView === SendingView.Pending && unsent.length > 0)) {
+        } else if (sendingView === SendingView.Partial || (sendingView === SendingView.Pending && unsent.length > 0) || (sendingView === SendingView.Error && landedCount > 0)) {
             onAfterSend(t, unsent);
         }
     }
@@ -456,6 +456,8 @@
         } else if (stoppedWaiting) {
             toast.push(stopSummary({ landed: 0, total: tokens.length, promptOpen: true, doneWord }), { duration: 12000 });
         }
+        // Everything was submitted before the error, so the page must not offer those pieces again.
+        if (sendingView === SendingView.Error && landedCount > 0) refreshAfterPartial();
         reportToParent();
         showModal = false;
         const finishing = myRunActive && allSubmitted;
