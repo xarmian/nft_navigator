@@ -12,6 +12,13 @@ export const EMOJI = [
 
 export const MAX_IMAGES = 3;
 
+export const PICTURES_REFUSED = 'Pictures are public, so only a post for everybody can have them.';
+
+/** What stops a post from having its pictures, or null. */
+export function picturesError(isPrivate: boolean, images: number): string | null {
+	return isPrivate && images > 0 ? PICTURES_REFUSED : null;
+}
+
 export type Feed = { kind: 'all' | 'mine' } | { kind: 'collection'; contractId: number } | null;
 
 /** Which posts an address asks for. Null when it names no lounge. */
@@ -60,8 +67,11 @@ export type Draft = {
 /** What stops a post from being sent, or null. */
 export function draftError(draft: Draft, now: number): string | null {
 	if (!draft.text.trim() && !draft.images) {
-		return draft.poll ? 'Write the question of the poll.' : 'Write something or add a picture.';
+		if (draft.poll) return 'Write the question of the poll.';
+		return draft.isPrivate ? 'Write something.' : 'Write something or add a picture.';
 	}
+	const refused = picturesError(draft.isPrivate, draft.images);
+	if (refused) return refused;
 	if (!draft.poll) return null;
 	if (draft.poll.options.filter((option) => option.trim()).length < 2) {
 		return 'Give the poll at least two answers.';

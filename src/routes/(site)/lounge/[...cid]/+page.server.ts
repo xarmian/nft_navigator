@@ -6,6 +6,7 @@ import { getTokens } from '$lib/utils/indexer';
 import { readLoungeMessages } from '$lib/utils/loungeFeed';
 import { messageHasComment, parseCollectionId, parseCommentId } from '$lib/utils/loungeIds';
 import { savePost } from '$lib/utils/loungeWrites';
+import { picturesError } from '$lib/market/lounge';
 import { error, redirect } from '@sveltejs/kit';
 import type { IPoll } from '$lib/data/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -82,6 +83,11 @@ export const actions = {
       poll: postPoll, // JSON
       images: imageIds,
     };
+
+    const refused = picturesError(message.private, files.length);
+    if (refused) {
+      error(400, { message: refused });
+    }
 
     // post message and its pictures to supabase
     const result = await savePost(imageIds, {

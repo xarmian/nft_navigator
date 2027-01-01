@@ -65,6 +65,16 @@ test('a post needs words or a picture, and a poll two answers and a later end', 
 	assert.equal(lounge.draftPoll(draft), null);
 });
 
+test('only a post for everybody can have pictures', () => {
+	const now = Date.parse('2026-01-01T00:00:00Z');
+	const draft: Draft = { text: 'Hi', images: 1, poll: null, isPrivate: true };
+	assert.equal(
+		lounge.draftError(draft, now),
+		'Pictures are public, so only a post for everybody can have them.'
+	);
+	assert.equal(lounge.draftError({ ...draft, isPrivate: false }, now), null);
+});
+
 test('the reason of a refusal is read from both kinds of answer', async () => {
 	const answer = (body: string) => new Response(body, { status: 401 });
 	assert.equal(await lounge.refusal(answer('{"type":"error","error":{"message":"No."}}')), 'No.');

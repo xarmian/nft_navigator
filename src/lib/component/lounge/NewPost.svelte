@@ -2,7 +2,15 @@
 	import { onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { invalidateAll } from '$app/navigation';
-	import { draftError, draftPoll, MAX_IMAGES, refusal, type Draft } from '$lib/market/lounge';
+	import {
+		draftError,
+		draftPoll,
+		MAX_IMAGES,
+		PICTURES_REFUSED,
+		picturesError,
+		refusal,
+		type Draft
+	} from '$lib/market/lounge';
 	import { PRIMARY, SECONDARY } from '$lib/component/token/buttons';
 	import EmojiButton from './EmojiButton.svelte';
 
@@ -28,6 +36,7 @@
 
 	const previews = new SvelteMap<File, string>();
 	const draft = $derived<Draft>({ text, images: files.length, poll, isPrivate });
+	const refused = $derived(picturesError(isPrivate, files.length));
 	const sameFile = (a: File, b: File) =>
 		a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
 
@@ -46,8 +55,13 @@
 		return new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 	}
 
-	function add(chosen: Iterable<File>) {
+	function add(chosen: ArrayLike<File> & Iterable<File>) {
 		error = '';
+		if (isPrivate) {
+			// With pictures in the draft, the same text already stands below the choice.
+			if (!refused) error = picturesError(isPrivate, chosen.length) ?? '';
+			return;
+		}
 		const next = [...files];
 		for (const file of chosen) {
 			if (!file.type.startsWith('image/')) error = 'Only pictures can be added.';
@@ -172,7 +186,7 @@
 
 		<div class="flex flex-wrap items-center gap-x-6">
 			<EmojiButton bind:value={text} {field} />
-			{#if files.length < MAX_IMAGES}
+			{#if !isPrivate && files.length < MAX_IMAGES}
 				<button type="button" class="action" onclick={() => chooser?.click()}>Add a picture</button>
 			{/if}
 			<button
@@ -247,6 +261,9 @@
 							name="privacy"
 							value={choice.value}
 							bind:group={isPrivate}
+							onchange={() => {
+								if (error === PICTURES_REFUSED) error = '';
+							}}
 							class="h-5 w-5 shrink-0 accent-magenta"
 						/>
 						{choice.label}
@@ -255,9 +272,14 @@
 			</div>
 		</fieldset>
 
+		{#if refused}
+			<p role="alert" class="mt-2 text-bad">{refused}</p>
+		{:else if isPrivate && error !== PICTURES_REFUSED}
+			<p class="mt-1 text-sm text-ink-2">Posts for holders can't have pictures.</p>
+		{/if}
 		{#if error}<p role="alert" class="mt-2 text-bad">{error}</p>{/if}
 		<div class="mt-3 flex flex-wrap gap-3">
-			<button type="submit" class={PRIMARY} disabled={sending}
+			<button type="submit" class={PRIMARY} disabled={sending || !!refused}
 				>{sending ? 'Posting' : isPrivate ? 'Post to holders' : 'Post'}</button
 			>
 			<button type="button" class={SECONDARY} disabled={sending} onclick={clear}>Discard</button>
